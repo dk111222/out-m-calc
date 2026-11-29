@@ -345,15 +345,19 @@ PracticeEffect practiceSubmit(PracticeView view) {
     final lastStep = view.stepIndex + 1 >= item.steps.length;
     if (!lastStep) {
       return PracticeEffect(
-        view.copy(mark: 'correct', locked: true, pending: 'step'),
-        wait: true,
+        view.copy(
+          stepIndex: view.stepIndex + 1,
+          draft: '',
+          clearMark: true,
+          locked: false,
+        ),
       );
     }
     final correct = view.shownWrongFinal == null && !view.dirtyMiss;
+    final settled = _afterItem(view, item, correct: correct);
     return PracticeEffect(
-      _afterItem(view, item, correct: correct),
+      practiceAdvance(settled).view,
       attempt: _draft(view, item, correct: correct),
-      wait: true,
     );
   }
   if (!sameNumber(view.draft, item.finalAnswer)) {

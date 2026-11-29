@@ -371,7 +371,7 @@ class SettingList extends ConsumerWidget {
     final t = Copy.of(context);
     final colors = AppColors.of(context);
     final signedIn = settings.signedIn;
-    final rows = <_SettingRow>[
+    final rows = <Widget>[
       _SettingRow(
         icon: Icons.person_outline,
         label: signedIn ? null : t.notSignedInTitle,
@@ -383,10 +383,19 @@ class SettingList extends ConsumerWidget {
             : null,
         onTap: () => context.go(signedIn ? '/account' : '/sign-in'),
       ),
-      _SettingRow(
-        icon: Icons.notifications_none,
-        label: t.notificationSettings,
-        onTap: () => context.go('/notifications'),
+      _SettingSwitch(
+        icon: Icons.volume_up_outlined,
+        label: t.soundEffects,
+        value: settings.soundEnabled,
+        onChanged: (value) =>
+            app.updateSettings(settings.copyWith(soundEnabled: value)),
+      ),
+      _SettingSwitch(
+        icon: Icons.record_voice_over_outlined,
+        label: t.readProblem,
+        value: settings.readAloudEnabled,
+        onChanged: (value) =>
+            app.updateSettings(settings.copyWith(readAloudEnabled: value)),
       ),
       _SettingRow(
         icon: Icons.shield_outlined,
@@ -481,6 +490,36 @@ class _AccountTitle extends StatelessWidget {
         ),
         if (vip) ...[const SizedBox(width: 6), const _VipMark()],
       ],
+    );
+  }
+}
+
+class _SettingSwitch extends StatelessWidget {
+  const _SettingSwitch({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final ink = colors.text;
+    return SwitchListTile(
+      secondary: Icon(icon, color: ink),
+      title: Text(
+        label,
+        style: TextStyle(color: ink, fontWeight: FontWeight.w600),
+      ),
+      value: value,
+      onChanged: onChanged,
+      minTileHeight: AppSpace.minTarget,
     );
   }
 }
@@ -581,46 +620,6 @@ class AccountSettingsPage extends ConsumerWidget {
                 decorationColor: AppColors.of(context).danger,
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class NotificationSettingsPage extends ConsumerWidget {
-  const NotificationSettingsPage({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final app = ref.watch(appProvider);
-    final t = Copy.of(context);
-    final settings = app.settings;
-    return PageFrame(
-      title: t.notificationSettings,
-      leading: IconButton(
-        tooltip: t.back,
-        onPressed: () => context.go('/prefs'),
-        icon: const Icon(Icons.arrow_back),
-      ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(t.notificationBody),
-          const SizedBox(height: AppSpace.s16),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(t.soundEffects),
-            value: settings.soundEnabled,
-            onChanged: (value) =>
-                app.updateSettings(settings.copyWith(soundEnabled: value)),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(t.readProblem),
-            value: settings.readAloudEnabled,
-            onChanged: (value) =>
-                app.updateSettings(settings.copyWith(readAloudEnabled: value)),
           ),
         ],
       ),

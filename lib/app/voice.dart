@@ -17,11 +17,22 @@ class VoiceCue {
     return _cues ??= AudioPlayer()..setReleaseMode(ReleaseMode.stop);
   }
 
+  /// Short right/wrong cue. Low latency so a brief clip is not dropped.
   Future<void> cue(String name) async {
     try {
       final player = _player(false);
-      await player.stop();
-      await player.play(AssetSource('audio/$name.wav'));
+      await player.play(
+        AssetSource('audio/$name.wav'),
+        volume: 1,
+        mode: PlayerMode.lowLatency,
+        ctx: AudioContext(
+          android: const AudioContextAndroid(
+            contentType: AndroidContentType.sonification,
+            usageType: AndroidUsageType.assistanceSonification,
+            audioFocus: AndroidAudioFocus.gainTransientMayDuck,
+          ),
+        ),
+      );
     } catch (_) {
       // A missing clip should not block the round.
     }

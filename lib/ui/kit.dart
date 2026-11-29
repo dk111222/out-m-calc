@@ -463,6 +463,8 @@ class DrillBoard extends StatelessWidget {
     required this.onKey,
     required this.onSubmit,
     this.status,
+    this.tally,
+    this.clock,
     this.action,
     this.previousPrompt,
     this.previousAnswer,
@@ -481,6 +483,12 @@ class DrillBoard extends StatelessWidget {
   final String title;
   final VoidCallback onBack;
   final Widget? status;
+
+  /// Remaining/total, shown at the lower left above the keypad.
+  final String? tally;
+
+  /// Elapsed time, shown at the lower right above the keypad.
+  final String? clock;
   final Widget? action;
   final String? previousPrompt;
   final String? previousAnswer;
@@ -558,6 +566,8 @@ class DrillBoard extends StatelessWidget {
                               ),
                             ),
                           ?action,
+                          if (status == null && action == null)
+                            const SizedBox(width: AppSpace.minTarget),
                         ],
                       ),
                     ),
@@ -649,6 +659,17 @@ class DrillBoard extends StatelessWidget {
                         },
                       ),
                     ),
+                    if (tally != null || clock != null)
+                      SizedBox(
+                        height: 24,
+                        child: Row(
+                          children: [
+                            Text(tally ?? '', style: _meterStyle(context)),
+                            const Spacer(),
+                            Text(clock ?? '', style: _meterStyle(context)),
+                          ],
+                        ),
+                      ),
                     const Divider(height: AppSpace.s16),
                     AnswerEntry(
                       prompt: prompt,
@@ -674,6 +695,14 @@ class DrillBoard extends StatelessWidget {
 
   double _nextHeight(double scale) => 56 * scale;
 
+  /// Same size and color as the next-question line.
+  TextStyle? _meterStyle(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Theme.of(context).textTheme.bodyMedium?.copyWith(
+      color: colors.textMuted,
+    );
+  }
+
   double _keyExtent({
     required double height,
     required double natural,
@@ -689,6 +718,7 @@ class DrillBoard extends StatelessWidget {
         AppSpace.s8 +
         _nextHeight(scale) +
         (entry == null ? 0 : 56) +
+        (tally == null && clock == null ? 0 : 24) +
         AppSpace.s16 +
         AppSpace.minTarget +
         AppSpace.s8;
@@ -1610,6 +1640,97 @@ class _ReportStat extends StatelessWidget {
   }
 }
 
+class LeaveRoundChoice {
+  const LeaveRoundChoice({required this.leave, required this.saveWrongs});
+
+  final bool leave;
+  final bool saveWrongs;
+}
+
+/// Asks whether to leave a round, with saving misses checked by default.
+Future<LeaveRoundChoice> showLeaveRound(
+  BuildContext context, {
+  required String title,
+  required String body,
+  required String confirm,
+  required String cancel,
+  required String saveLabel,
+}) async {
+  final result = await showDialog<LeaveRoundChoice>(
+    context: context,
+    builder: (context) => _LeaveRoundDialog(
+      title: title,
+      body: body,
+      confirm: confirm,
+      cancel: cancel,
+      saveLabel: saveLabel,
+    ),
+  );
+  return result ?? const LeaveRoundChoice(leave: false, saveWrongs: false);
+}
+
+class _LeaveRoundDialog extends StatefulWidget {
+  const _LeaveRoundDialog({
+    required this.title,
+    required this.body,
+    required this.confirm,
+    required this.cancel,
+    required this.saveLabel,
+  });
+
+  final String title;
+  final String body;
+  final String confirm;
+  final String cancel;
+  final String saveLabel;
+
+  @override
+  State<_LeaveRoundDialog> createState() => _LeaveRoundDialogState();
+}
+
+class _LeaveRoundDialogState extends State<_LeaveRoundDialog> {
+  bool _save = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return _DialogShell(
+      title: widget.title,
+      body: widget.body,
+      extra: Material(
+        color: colors.sunken,
+        borderRadius: BorderRadius.circular(AppSpace.rMd),
+        clipBehavior: Clip.antiAlias,
+        child: CheckboxListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: AppSpace.s8),
+          controlAffinity: ListTileControlAffinity.leading,
+          value: _save,
+          onChanged: (value) => setState(() => _save = value ?? false),
+          title: Text(widget.saveLabel),
+        ),
+      ),
+      actions: [
+        AppButton(
+          label: widget.cancel,
+          secondary: true,
+          onPressed: () => Navigator.pop(
+            context,
+            const LeaveRoundChoice(leave: false, saveWrongs: false),
+          ),
+        ),
+        const SizedBox(height: AppSpace.s8),
+        AppButton(
+          label: widget.confirm,
+          onPressed: () => Navigator.pop(
+            context,
+            LeaveRoundChoice(leave: true, saveWrongs: _save),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 Future<bool> showConfirm(
   BuildContext context, {
   required String title,
@@ -1676,6 +1797,7 @@ class _DialogShell extends StatelessWidget {
     required this.title,
     required this.body,
     required this.actions,
+    this.extra,
     this.destructive = false,
     this.barrierLocked = false,
   });
@@ -1683,6 +1805,7 @@ class _DialogShell extends StatelessWidget {
   final String title;
   final String body;
   final List<Widget> actions;
+  final Widget? extra;
   final bool destructive;
   final bool barrierLocked;
 
@@ -1708,6 +1831,10 @@ class _DialogShell extends StatelessWidget {
               Text(title, style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: AppSpace.s12),
               Text(body, style: Theme.of(context).textTheme.bodyMedium),
+              if (extra != null) ...[
+                const SizedBox(height: AppSpace.s16),
+                extra!,
+              ],
               const SizedBox(height: AppSpace.s24),
               ...actions,
             ],

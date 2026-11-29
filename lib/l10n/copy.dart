@@ -159,9 +159,11 @@ class Copy {
   String get streakReset => pick('连续天数已重新开始。', 'The streak started over.');
   String get continueLabel => pick('继续', 'Continue');
   String get mathTricks => pick('速算技巧', 'Math Tricks');
-  String get allTricks => pick('全部技巧', 'All tricks');
+  String get allTricks => pick('技巧', 'Tricks');
   String get facts => pick('口算', 'Facts');
   String get wrongProblems => pick('错题集', 'Mistake book');
+  String get saveToMistakeBook =>
+      pick('保存到错题集', 'Save to the mistake book');
   String get errorEmpty => pick('太棒啦，没有错题🎉', 'Nice work, no mistakes.');
   String get markMastered => pick('标记已掌握', 'Mark as learned');
   String get deleteThisWrong => pick('删除这条错题', 'Delete this mistake');
@@ -322,15 +324,10 @@ class Copy {
   String get accountWord => pick('账号', 'Account');
   String accountNameWrap(String name) => pick('($name)', ' ($name)');
   String get vipLabel => pick('VIP', 'VIP');
-  String get notificationSettings => pick('通知设置', 'Notifications');
   String get aboutUs => pick('关于我们', 'About');
   String get editAvatar => pick('编辑头像', 'Edit photo');
   String get cropAvatar => pick('裁剪头像', 'Crop photo');
   String get previewAvatar => pick('预览', 'Preview');
-  String get notificationBody => pick(
-    '这些开关只影响这台设备上的声音。应用不发送推送通知。',
-    'These switches only change sounds on this device. The app does not send push alerts.',
-  );
   String get aboutBody => pick(
     'StepMath 帮孩子在这台设备上练习速算。账号、孩子和练习都留在本机。',
     'StepMath helps a child practice mental math on this device. The account, children, and practice stay on this device.',

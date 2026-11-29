@@ -98,10 +98,6 @@ GoRouter buildRouter(AppController app) {
       ),
       GoRoute(path: '/sign-in', builder: (_, _) => const SignInPage()),
       GoRoute(path: '/account', builder: (_, _) => const AccountSettingsPage()),
-      GoRoute(
-        path: '/notifications',
-        builder: (_, _) => const NotificationSettingsPage(),
-      ),
       GoRoute(path: '/about', builder: (_, _) => const AboutPage()),
       GoRoute(path: '/family', builder: (_, _) => const FamilyReportPage()),
       GoRoute(path: '/terms', builder: (_, _) => const TermsPage()),

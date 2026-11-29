@@ -141,7 +141,6 @@ class AppController extends ChangeNotifier {
       '/learner/new',
       '/learner/edit',
       '/account',
-      '/notifications',
       '/about',
       '/family',
     ];
@@ -154,7 +153,6 @@ class AppController extends ChangeNotifier {
         '/learner/new',
         '/settings',
         '/account',
-        '/notifications',
         '/about',
         '/family',
       ];
@@ -1018,24 +1016,19 @@ class AppController extends ChangeNotifier {
       thisWeek: clock.week,
     );
     if (rolled.changed) {
-      await store.saveLearner(
-        learner.copyWith(
-          streakCount: rolled.count,
-          lastPracticeDate: rolled.lastDate,
-          clearLastDate: rolled.lastDate == null,
-          streakSkipWeek: rolled.skipWeek,
-          streakSkipUsed: rolled.skipUsed,
-          clearNotice: true,
-          updatedAt: clock.now().toUtc(),
-        ),
+      final next = learner.copyWith(
+        streakCount: rolled.count,
+        lastPracticeDate: rolled.lastDate,
+        clearLastDate: rolled.lastDate == null,
+        streakSkipWeek: rolled.skipWeek,
+        streakSkipUsed: rolled.skipUsed,
+        clearNotice: true,
+        updatedAt: clock.now().toUtc(),
       );
-      learners = childMode
-          ? [learnerById(learnerId) ?? learner]
-          : await store.readLearners();
-      if (childMode) {
-        final fresh = await store.readLearners();
-        if (fresh.isNotEmpty) _replace(fresh.first);
-      }
+      await store.saveLearner(next);
+      // Child mode can only read the open child. Replacing the list from
+      // that read would drop every other child from the screen.
+      _replace(next);
     }
     await store.clearSnapshot(learnerId);
     if (activeLearnerId == learnerId) snapshot = null;
@@ -1297,6 +1290,12 @@ class AppController extends ChangeNotifier {
   }
 }
 
+void cueAnswer(AppController app, String? mark) {
+  if (!app.settings.soundEnabled) return;
+  if (mark != 'correct' && mark != 'wrong') return;
+  unawaited(app.voice.cue(mark!));
+}
+
 class PracticeController extends ChangeNotifier {
   PracticeController(this.app);
 
@@ -1476,6 +1475,7 @@ class PracticeController extends ChangeNotifier {
     view = effect.view;
     notifyListeners();
     if (identical(effect.view, current) && effect.attempt == null) return;
+    cueAnswer(app, effect.view.mark);
     try {
       if (effect.attempt != null) {
         await app.recordAttempt(effect.attempt!);
@@ -1488,12 +1488,10 @@ class PracticeController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    if (effect.view.mark == 'correct' && app.settings.soundEnabled) {
-      unawaited(app.voice.cue('correct'));
-    } else if (effect.view.mark == 'wrong' && app.settings.soundEnabled) {
-      unawaited(app.voice.cue('wrong'));
+    if (!effect.wait) {
+      await _openedNext(current, effect.view);
+      return;
     }
-    if (!effect.wait) return;
     _timer?.cancel();
     _timer = Timer(correctAdvance, () async {
       final latest = view;
@@ -1513,6 +1511,21 @@ class PracticeController extends ChangeNotifier {
       }
       notifyListeners();
     });
+  }
+
+  /// A correct step moves on immediately, so the round may already be done.
+  Future<void> _openedNext(PracticeView before, PracticeView next) async {
+    if (next.phase == 'done') {
+      _captureElapsed();
+      view = next.copy(elapsedMs: _bankedMs);
+      reportDue = true;
+      await _recordFinished(view!);
+      notifyListeners();
+      return;
+    }
+    if (next.index == before.index || !app.settings.readAloudEnabled) return;
+    final prompt = next.current?.prompt;
+    if (prompt != null) unawaited(app.voice.speak(prompt));
   }
 
   Future<void> _recordFinished(PracticeView done) async {
@@ -1684,6 +1697,7 @@ class SpeedController extends ChangeNotifier {
     view = effect.view;
     notifyListeners();
     if (effect.attempt == null) return;
+    cueAnswer(app, effect.attempt!.correct ? 'correct' : 'wrong');
     try {
       await app.recordAttempt(effect.attempt!);
       await _persist();
@@ -1693,9 +1707,6 @@ class SpeedController extends ChangeNotifier {
       app.notifyListeners();
       notifyListeners();
       return;
-    }
-    if (app.settings.soundEnabled) {
-      unawaited(app.voice.cue(effect.attempt!.correct ? 'correct' : 'wrong'));
     }
     if (effect.finished) {
       await _finish();

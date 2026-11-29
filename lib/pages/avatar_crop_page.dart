@@ -7,13 +7,15 @@ import 'package:flutter/material.dart';
 import '../app/theme.dart';
 import '../l10n/copy.dart';
 
-/// Pan and pinch a photo, then keep the circle in the middle.
+/// Pan and pinch a photo, then keep the frame in the middle.
 ///
-/// The circle on screen is the preview. [保存] returns PNG bytes.
+/// A child photo keeps the square. An account photo keeps the circle.
+/// [保存] returns PNG bytes of that frame.
 class AvatarCropPage extends StatefulWidget {
-  const AvatarCropPage({super.key, required this.bytes});
+  const AvatarCropPage({super.key, required this.bytes, this.square = false});
 
   final Uint8List bytes;
+  final bool square;
 
   @override
   State<AvatarCropPage> createState() => _AvatarCropPageState();
@@ -65,10 +67,11 @@ class _AvatarCropPageState extends State<AvatarCropPage> {
     final image = _image;
     if (image == null || _busy) return;
     setState(() => _busy = true);
-    final bytes = await _circlePng(
+    final bytes = await _cropPng(
       image: image,
       transform: _transform.value,
       viewSize: viewSize,
+      square: widget.square,
     );
     if (!mounted) return;
     Navigator.pop(context, bytes);
@@ -113,13 +116,14 @@ class _AvatarCropPageState extends State<AvatarCropPage> {
                                   child: RawImage(image: image, fit: BoxFit.fill),
                                 ),
                               ),
-                              IgnorePointer(
-                                child: CustomPaint(
-                                  painter: _CircleShadePainter(
-                                    color: colors.bg.withValues(alpha: 0.55),
+                              if (!widget.square)
+                                IgnorePointer(
+                                  child: CustomPaint(
+                                    painter: _CircleShadePainter(
+                                      color: colors.bg.withValues(alpha: 0.55),
+                                    ),
                                   ),
                                 ),
-                              ),
                             ],
                           ),
                   ),
@@ -177,10 +181,11 @@ double _coverScale(ui.Image image, double viewSize) {
   return math.max(viewSize / image.width, viewSize / image.height);
 }
 
-Future<Uint8List> _circlePng({
+Future<Uint8List> _cropPng({
   required ui.Image image,
   required Matrix4 transform,
   required double viewSize,
+  required bool square,
 }) async {
   final inverse = Matrix4.inverted(transform);
   final origin = MatrixUtils.transformPoint(inverse, Offset.zero);
@@ -195,7 +200,9 @@ Future<Uint8List> _circlePng({
   const out = 512.0;
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder);
-  canvas.clipPath(Path()..addOval(const Rect.fromLTWH(0, 0, out, out)));
+  if (!square) {
+    canvas.clipPath(Path()..addOval(const Rect.fromLTWH(0, 0, out, out)));
+  }
   canvas.drawColor(const Color(0xFFE7F2FB), BlendMode.src);
   canvas.drawImageRect(
     image,

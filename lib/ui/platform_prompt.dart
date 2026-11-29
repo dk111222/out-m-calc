@@ -112,10 +112,26 @@ Future<ImageSourceChoice?> askAvatarSource(BuildContext context) {
   );
 }
 
-/// The cropped circle, with save and cancel.
-Future<bool> confirmAvatarPreview(BuildContext context, ImageProvider image) {
+/// The cropped portrait, with save and cancel.
+///
+/// Child photos are a rounded square. Account photos stay a circle.
+Future<bool> confirmAvatarPreview(
+  BuildContext context,
+  ImageProvider image, {
+  bool square = false,
+}) {
   final t = Copy.of(context);
-  final portrait = CircleAvatar(radius: 72, backgroundImage: image);
+  const side = 144.0;
+  final portrait = square
+      ? SizedBox(
+          width: side,
+          height: side,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(side * 0.22),
+            child: Image(image: image, fit: BoxFit.cover),
+          ),
+        )
+      : CircleAvatar(radius: 72, backgroundImage: image);
   if (_ios(context)) {
     return showCupertinoDialog<bool>(
       context: context,
@@ -124,7 +140,7 @@ Future<bool> confirmAvatarPreview(BuildContext context, ImageProvider image) {
           title: Text(t.previewAvatar),
           content: Padding(
             padding: const EdgeInsets.only(top: 16),
-            child: portrait,
+            child: Center(child: portrait),
           ),
           actions: [
             CupertinoDialogAction(
@@ -146,7 +162,7 @@ Future<bool> confirmAvatarPreview(BuildContext context, ImageProvider image) {
     builder: (context) {
       return AlertDialog(
         title: Text(t.previewAvatar),
-        content: portrait,
+        content: Center(child: portrait),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),

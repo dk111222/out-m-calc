@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -96,11 +94,7 @@ class _TricksPageState extends ConsumerState<TricksPage> {
       title: title,
       showTitle: true,
       banner: _error ?? app.banner,
-      leading: IconButton(
-        tooltip: t.back,
-        onPressed: () => context.go(app.childMode ? '/child' : '/adult'),
-        icon: const Icon(Icons.arrow_back),
-      ),
+      leading: const SizedBox(width: AppSpace.minTarget),
       body: learner == null
           ? const SizedBox.shrink()
           : Column(
@@ -570,6 +564,8 @@ class PracticePage extends ConsumerWidget {
         ? view.items[view.index + 1].prompt
         : null;
     final stepping = !finished && view.showingSteps;
+    final total = view.items.length;
+    final left = finished ? 0 : (total - view.index).clamp(0, total);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) => _leave(context, ref, didPop),
@@ -585,10 +581,8 @@ class PracticePage extends ConsumerWidget {
           child: DrillBoard(
             title: title,
             onBack: () => _leave(context, ref, false),
-            status: Text(
-              '${min(view.index + 1, view.items.length)} / ${view.items.length}',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+            tally: '$left/$total',
+            clock: clockLabel(view.elapsedMs),
             previousPrompt: finished ? null : view.previousPrompt,
             previousAnswer: finished ? null : view.previousAnswer,
             previousCorrect: finished ? null : view.previousCorrect,
@@ -616,17 +610,26 @@ class PracticePage extends ConsumerWidget {
 
   Future<void> _leave(BuildContext context, WidgetRef ref, bool didPop) async {
     if (didPop) return;
-    final leave = await showConfirm(
+    final t = Copy.of(context);
+    final choice = await showLeaveRound(
       context,
-      title: 'Leave this round?',
-      body: 'Answered questions stay on this round until the day ends.',
-      confirm: 'Leave',
-      cancel: 'Stay',
+      title: t.pick('离开这一轮？', 'Leave this round?'),
+      body: t.pick(
+        '已答的题会留到今天结束。',
+        'Answered questions stay on this round until the day ends.',
+      ),
+      confirm: t.pick('离开', 'Leave'),
+      cancel: t.pick('留下', 'Stay'),
+      saveLabel: t.saveToMistakeBook,
     );
-    if (leave && context.mounted) {
-      await ref.read(practiceProvider).leave();
-      if (context.mounted) context.go('/child');
+    if (!choice.leave || !context.mounted) return;
+    if (choice.saveWrongs) {
+      final misses = ref.read(practiceProvider).view?.misses ?? const [];
+      await ref.read(appProvider).bookRoundMisses(misses);
     }
+    if (!context.mounted) return;
+    await ref.read(practiceProvider).leave();
+    if (context.mounted) context.go('/child');
   }
 }
 
@@ -662,16 +665,15 @@ class _PracticeDetail extends StatelessWidget {
             ),
           ),
         if (step != null) ...[
-          const SizedBox(height: AppSpace.s12),
+          const SizedBox(height: AppSpace.s8),
           Text(
             t.pick(
-              '第 ${step.number} 步，共 ${item.steps.length} 步',
-              'Step ${step.number} of ${item.steps.length}',
+              '步骤：${step.number}/${item.steps.length}  ${step.ask}',
+              'Step: ${step.number}/${item.steps.length}  ${step.ask}',
             ),
-          ),
-          MathText(
-            text: step.ask,
-            style: Theme.of(context).textTheme.titleMedium,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodyMedium,
           ),
         ],
         MarkLine(mark: view.mark),

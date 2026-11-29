@@ -15,6 +15,7 @@ import 'package:stepmath/ui/add_child_guide.dart';
 import 'package:stepmath/ui/avatars.dart';
 import 'package:stepmath/ui/handwriting.dart';
 import 'package:stepmath/ui/kit.dart';
+import 'package:stepmath/ui/platform_prompt.dart';
 import 'package:stepmath/data/hive_store.dart';
 import 'package:stepmath/domain/catalog.dart';
 import 'package:stepmath/domain/scan.dart';
@@ -69,7 +70,10 @@ void main() {
     expect(sameNumber('3,5', '3,5'), isTrue);
     expect(sameNumber('3/5', '3,5'), isTrue);
     expect(sameNumber('0.6', '3,5'), isFalse);
-    expect(sameNumber('6,10', '3,5'), isFalse);
+    expect(sameNumber('6,10', '3,5'), isTrue);
+    expect(sameNumber('8/5', '16,10'), isTrue);
+    expect(sameNumber('8/5', '16/10'), isTrue);
+    expect(sameNumber('7/5', '16,10'), isFalse);
     expect(sameNumber('1', '10,10'), isTrue);
     expect(sameNumber('1', '2/2'), isTrue);
     expect(sameNumber('10/10', '10,10'), isTrue);
@@ -881,25 +885,22 @@ void main() {
     expect(ignored.attempt, isNull);
   });
 
-  test(
-    'a correct step waits, then moves, and the attempt is recorded once',
-    () {
-      final item = makeTen(8, 7).copyWith(guided: true);
-      var view = PracticeView.start(
-        learnerId: 'learner',
-        trickId: item.trickId,
-        items: [item],
-      );
-      view = practiceKey(view, '2').view;
-      final effect = practiceSubmit(view);
-      expect(effect.wait, isTrue);
-      expect(effect.attempt, isNull);
-      final advanced = practiceAdvance(effect.view);
-      expect(advanced.view.stepIndex, 1);
-      expect(advanced.view.previousPrompt, isNull);
-      expect(correctAdvance.inMilliseconds, lessThan(100));
-    },
-  );
+  test('a correct step moves on without flashing correct', () {
+    final item = makeTen(8, 7).copyWith(guided: true);
+    var view = PracticeView.start(
+      learnerId: 'learner',
+      trickId: item.trickId,
+      items: [item],
+    );
+    view = practiceKey(view, '2').view;
+    final effect = practiceSubmit(view);
+    expect(effect.wait, isFalse);
+    expect(effect.attempt, isNull);
+    expect(effect.view.mark, isNull);
+    expect(effect.view.stepIndex, 1);
+    expect(effect.view.draft, isEmpty);
+    expect(effect.view.previousPrompt, isNull);
+  });
 
   testWidgets('a long percent prompt stays complete on one line', (
     tester,
@@ -1374,6 +1375,40 @@ void main() {
       await directory.delete(recursive: true);
     },
   );
+
+  test('finishing practice keeps the other children on screen', () async {
+    final directory = await Directory.systemTemp.createTemp('stepmath-keep');
+    final store = HiveAppStore();
+    await store.init(path: directory.path);
+    final catalog = Catalog.parse(
+      File('assets/tricks/catalog.json').readAsStringSync(),
+    );
+    final app = AppController(store: store, catalog: catalog);
+    await app.boot();
+    expect(await app.signInAsGuest(), isNull);
+    for (final name in ['Ava', 'Ben', 'Cleo']) {
+      expect(await app.createLearner(name: name, grade: '1'), isNull);
+    }
+    final ava = app.learners.firstWhere(
+      (learner) => learner.displayName == 'Ava',
+    );
+    await app.enterChild(ava.id);
+    await app.finishRound(ava.id);
+    expect(app.learners.map((learner) => learner.displayName), [
+      'Ava',
+      'Ben',
+      'Cleo',
+    ]);
+    store.setSession(childMode: false, learnerId: null);
+    final stored = await store.readLearners();
+    expect(stored.map((learner) => learner.displayName), [
+      'Ava',
+      'Ben',
+      'Cleo',
+    ]);
+    await store.close();
+    await directory.delete(recursive: true);
+  });
 
   test('a guest keeps three children and Google keeps three', () async {
     final directory = await Directory.systemTemp.createTemp('stepmath-cap');
@@ -2021,6 +2056,119 @@ void main() {
       tester.getTopLeft(find.text('16')).dy,
       greaterThan(tester.getTopLeft(find.text('8 还差多少凑成 10？')).dy),
     );
+  });
+
+  testWidgets('a camera or album avatar is previewed as a square', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: Builder(
+          builder: (context) {
+            return TextButton(
+              onPressed: () {
+                confirmAvatarPreview(
+                  context,
+                  const AssetImage('assets/avatars/sunny.jpg'),
+                  square: true,
+                );
+              },
+              child: const Text('open'),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CircleAvatar), findsNothing);
+    final frame = tester.getSize(find.byType(ClipRRect));
+    expect(frame.width, 144);
+    expect(frame.height, 144);
+  });
+
+  testWidgets('leaving a round can save misses and starts checked', (
+    tester,
+  ) async {
+    LeaveRoundChoice? choice;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: Builder(
+          builder: (context) {
+            return Scaffold(
+              body: TextButton(
+                onPressed: () async {
+                  choice = await showLeaveRound(
+                    context,
+                    title: '离开这一轮？',
+                    body: '已答的题会留到今天结束。',
+                    confirm: '离开',
+                    cancel: '留下',
+                    saveLabel: '保存到错题集',
+                  );
+                },
+                child: const Text('open'),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('保存到错题集'), findsOneWidget);
+    expect(
+      tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+      isTrue,
+    );
+    await tester.tap(find.text('离开'));
+    await tester.pumpAndSettle();
+    expect(choice?.leave, isTrue);
+    expect(choice?.saveWrongs, isTrue);
+  });
+
+  testWidgets('remaining count and clock sit above the keypad', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: Scaffold(
+          body: DrillBoard(
+            title: '每日一练',
+            onBack: () {},
+            prompt: '4 + 1',
+            value: '',
+            nextPrompt: '6 + 1',
+            tally: '16/20',
+            clock: '01:23',
+            onKey: (_) {},
+            onSubmit: () {},
+          ),
+        ),
+      ),
+    );
+    expect(find.text('16/20'), findsOneWidget);
+    expect(find.text('01:23'), findsOneWidget);
+    expect(find.text('总用时'), findsNothing);
+    final count = tester.getRect(find.text('16/20'));
+    final clock = tester.getRect(find.text('01:23'));
+    final line = tester.getTopLeft(find.byType(Divider));
+    final keypad = tester.getTopLeft(find.byType(AnswerEntry));
+    expect(count.left, lessThan(clock.left));
+    expect((count.top - clock.top).abs(), lessThan(2));
+    expect(count.bottom, lessThanOrEqualTo(line.dy + 1));
+    expect(clock.bottom, lessThanOrEqualTo(line.dy + 1));
+    expect(line.dy, lessThan(keypad.dy));
+    expect(clock.right, greaterThan(count.right));
+    final tallyStyle = tester.widget<Text>(find.text('16/20')).style;
+    final clockStyle = tester.widget<Text>(find.text('01:23')).style;
+    final nextStyle = tester.widget<Text>(find.text('6 + 1 = ( )')).style;
+    expect(tallyStyle?.fontSize, nextStyle?.fontSize);
+    expect(clockStyle?.fontSize, nextStyle?.fontSize);
+    expect(tallyStyle?.color, nextStyle?.color);
   });
 
   test('speed card names the grade and shows its examples', () {

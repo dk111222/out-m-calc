@@ -164,7 +164,8 @@ bool sameNumber(String user, String expected) {
   final wanted = _fractionPair(expected);
   if (wanted != null) {
     final given = _fractionPair(user);
-    if (given != null && given.$1 == wanted.$1 && given.$2 == wanted.$2) {
+    // 9/10 + 7/10 is 16/10, and 8/5 is the same amount.
+    if (given != null && given.$1 * wanted.$2 == wanted.$1 * given.$2) {
       return true;
     }
     if (wanted.$1 % wanted.$2 == 0) {

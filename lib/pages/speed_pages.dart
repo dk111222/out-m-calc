@@ -177,19 +177,13 @@ class _SpeedRunPageState extends ConsumerState<SpeedRunPage>
         view.recordType == 'daily' ||
         (view.recordType.isEmpty && isDailyPractice(view.config, view.grade));
     final roundTitle = daily ? t.dailyPractice : t.speedDrill;
-    final number = finished
-        ? view.config.limitValue
-        : (view.index + 1).clamp(1, view.config.limitValue);
-    final progress = daily ? '$number/${view.config.limitValue}' : null;
-    final left = (view.config.limitValue - view.index).clamp(
-      0,
-      view.config.limitValue,
-    );
+    final total = view.config.limitValue;
+    final left = finished ? 0 : (total - view.index).clamp(0, total);
     final next = !finished && view.index + 1 < view.items.length
         ? view.items[view.index + 1].prompt
         : null;
     Future<void> leave() async {
-      final go = await showConfirm(
+      final choice = await showLeaveRound(
         context,
         title: t.pick('离开这一轮？', 'Leave this round?'),
         body: t.pick(
@@ -198,11 +192,16 @@ class _SpeedRunPageState extends ConsumerState<SpeedRunPage>
         ),
         confirm: t.pick('离开', 'Leave'),
         cancel: t.pick('留下', 'Stay'),
+        saveLabel: t.saveToMistakeBook,
       );
-      if (go && context.mounted) {
-        await speed.leave();
-        if (context.mounted) context.go('/child');
+      if (!choice.leave || !context.mounted) return;
+      if (choice.saveWrongs) {
+        final misses = ref.read(speedProvider).view?.misses ?? const [];
+        await ref.read(appProvider).bookRoundMisses(misses);
       }
+      if (!context.mounted) return;
+      await speed.leave();
+      if (context.mounted) context.go('/child');
     }
 
     return PopScope(
@@ -221,31 +220,8 @@ class _SpeedRunPageState extends ConsumerState<SpeedRunPage>
           child: DrillBoard(
             title: roundTitle,
             onBack: leave,
-            status: Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                if (progress != null) ...[
-                  Text(
-                    progress,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(width: AppSpace.s8),
-                  Text(
-                    t.pick('剩余 $left', '$left left'),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  const SizedBox(width: AppSpace.s8),
-                ],
-                Text(t.elapsed, style: Theme.of(context).textTheme.bodySmall),
-                const SizedBox(width: AppSpace.s4),
-                Text(
-                  clockLabel(view.elapsedMs),
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ],
-            ),
+            tally: '$left/$total',
+            clock: clockLabel(view.elapsedMs),
             action: IconButton(
               tooltip: t.pick('暂停', 'Pause'),
               onPressed: speed.pause,

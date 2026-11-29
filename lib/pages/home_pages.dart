@@ -335,10 +335,16 @@ class _LearnerFormPageState extends ConsumerState<LearnerFormPage> {
       final raw = await picked.readAsBytes();
       if (!mounted) return;
       final cropped = await Navigator.of(context).push<Uint8List>(
-        MaterialPageRoute(builder: (_) => AvatarCropPage(bytes: raw)),
+        MaterialPageRoute(
+          builder: (_) => AvatarCropPage(bytes: raw, square: true),
+        ),
       );
       if (cropped == null || !mounted) return;
-      final keep = await confirmAvatarPreview(context, MemoryImage(cropped));
+      final keep = await confirmAvatarPreview(
+        context,
+        MemoryImage(cropped),
+        square: true,
+      );
       if (!keep || !mounted) return;
       final dir = await getApplicationDocumentsDirectory();
       final folder = Directory('${dir.path}/learner-avatars');
