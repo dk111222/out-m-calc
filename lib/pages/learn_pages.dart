@@ -668,8 +668,8 @@ class _PracticeDetail extends StatelessWidget {
           const SizedBox(height: AppSpace.s8),
           Text(
             t.pick(
-              '步骤：${step.number}/${item.steps.length}  ${step.ask}',
-              'Step: ${step.number}/${item.steps.length}  ${step.ask}',
+              '步骤（${step.number}/${item.steps.length}）： ${step.ask}',
+              'Step (${step.number}/${item.steps.length}): ${step.ask}',
             ),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
