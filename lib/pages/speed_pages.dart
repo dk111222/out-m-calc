@@ -113,7 +113,6 @@ class _SpeedRunPageState extends ConsumerState<SpeedRunPage>
       final misses = view.misses;
       final correct = view.correct;
       final elapsed = view.elapsedMs;
-      final config = view.config;
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!context.mounted) return;
         final again = await showTrainingReport(
@@ -132,7 +131,7 @@ class _SpeedRunPageState extends ConsumerState<SpeedRunPage>
         );
         if (!context.mounted) return;
         if (again) {
-          await ref.read(speedProvider).start(config);
+          await ref.read(speedProvider).repeat();
           return;
         }
         context.go('/child');
@@ -174,12 +173,18 @@ class _SpeedRunPageState extends ConsumerState<SpeedRunPage>
         view.current ??
         (finished && view.items.isNotEmpty ? view.items.last : null);
     final t = Copy.of(context);
-    final daily = isDailyPractice(view.config, view.grade);
+    final daily =
+        view.recordType == 'daily' ||
+        (view.recordType.isEmpty && isDailyPractice(view.config, view.grade));
     final roundTitle = daily ? t.dailyPractice : t.speedDrill;
     final number = finished
         ? view.config.limitValue
         : (view.index + 1).clamp(1, view.config.limitValue);
-    final progress = daily ? '$number / ${view.config.limitValue}' : null;
+    final progress = daily ? '$number/${view.config.limitValue}' : null;
+    final left = (view.config.limitValue - view.index).clamp(
+      0,
+      view.config.limitValue,
+    );
     final next = !finished && view.index + 1 < view.items.length
         ? view.items[view.index + 1].prompt
         : null;
@@ -221,8 +226,20 @@ class _SpeedRunPageState extends ConsumerState<SpeedRunPage>
               crossAxisAlignment: CrossAxisAlignment.baseline,
               textBaseline: TextBaseline.alphabetic,
               children: [
+                if (progress != null) ...[
+                  Text(
+                    progress,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(width: AppSpace.s8),
+                  Text(
+                    t.pick('剩余 $left', '$left left'),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(width: AppSpace.s8),
+                ],
                 Text(t.elapsed, style: Theme.of(context).textTheme.bodySmall),
-                const SizedBox(width: AppSpace.s8),
+                const SizedBox(width: AppSpace.s4),
                 Text(
                   clockLabel(view.elapsedMs),
                   style: Theme.of(context).textTheme.titleMedium,
@@ -274,7 +291,6 @@ class _SpeedDonePageState extends ConsumerState<SpeedDonePage> {
       context.go('/child');
       return;
     }
-    final config = view.config;
     final again = await showTrainingReport(
       context,
       correct: view.correct,
@@ -291,7 +307,7 @@ class _SpeedDonePageState extends ConsumerState<SpeedDonePage> {
     );
     if (!mounted) return;
     if (again) {
-      await ref.read(speedProvider).start(config);
+      await ref.read(speedProvider).repeat();
       if (mounted) context.go('/speed/run');
       return;
     }

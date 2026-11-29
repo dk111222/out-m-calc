@@ -2,6 +2,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 
 import '../domain/core.dart';
 import '../domain/store.dart';
+import '../domain/training_record.dart';
 
 class HiveAppStore implements AppStore {
   static bool _hiveReady = false;
@@ -18,6 +19,7 @@ class HiveAppStore implements AppStore {
   late Box<Map> _assignments;
   late Box<Map> _snapshots;
   late Box<Map> _certificates;
+  late Box<Map> _training;
 
   /// Boxes needed only after the first home frame (practice history, etc.).
   Future<void> _rest = Future<void>.value();
@@ -76,12 +78,14 @@ class HiveAppStore implements AppStore {
       Hive.openBox<Map>('speed_rounds'),
       Hive.openBox<Map>('mastery'),
       Hive.openBox<Map>('certificates'),
+      Hive.openBox<Map>('training_records'),
     ]);
     _attempts = opened[0];
     _wrongs = opened[1];
     _speeds = opened[2];
     _mastery = opened[3];
     _certificates = opened[4];
+    _training = opened[5];
   }
 
   /// Wait until practice-history boxes are open. Home paint does not need this.
@@ -119,6 +123,7 @@ class HiveAppStore implements AppStore {
     await _assignments.clear();
     await _snapshots.clear();
     await _certificates.clear();
+    await _training.clear();
     await _learners.clear();
     await _settings.delete('device');
     await _settings.put('device', _settingsToMap(DeviceSettings.fresh()));
@@ -149,10 +154,13 @@ class HiveAppStore implements AppStore {
     await _deleteWhere(_assignments, (map) => map['learnerId'] == id);
     await _snapshots.delete(id);
     await _deleteWhere(_certificates, (map) => map['learnerId'] == id);
+    await _deleteWhere(_training, (map) => map['learnerId'] == id);
     await _learners.delete(id);
     final settings = await readSettings();
     if (settings.activeLearnerId == id) {
-      await saveSettings(settings.copyWith(clearActive: true, updatedAt: DateTime.now().toUtc()));
+      await saveSettings(
+        settings.copyWith(clearActive: true, updatedAt: DateTime.now().toUtc()),
+      );
     }
   }
 
@@ -201,6 +209,7 @@ class HiveAppStore implements AppStore {
     await ensureFull();
     if (_wrongs.containsKey(item.id)) return;
     await _wrongs.put(item.id, _wrongToMap(item));
+    await _dropOldWrongs(item.learnerId, DateTime.now());
   }
 
   @override
@@ -208,17 +217,39 @@ class HiveAppStore implements AppStore {
     _check(item.learnerId);
     await ensureFull();
     await _wrongs.put(item.id, _wrongToMap(item));
+    await _dropOldWrongs(item.learnerId, DateTime.now());
   }
 
   @override
-  Future<List<WrongItem>> wrongs(String learnerId) async {
+  Future<List<WrongItem>> wrongs(String learnerId, {DateTime? now}) async {
     _check(learnerId);
     await ensureFull();
+    await _dropOldWrongs(learnerId, now ?? DateTime.now());
     return _wrongs.values
         .where((map) => map['learnerId'] == learnerId)
         .map(_wrongFromMap)
         .toList()
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+
+  Future<void> _dropOldWrongs(String learnerId, DateTime now) async {
+    final drop = <dynamic>[];
+    for (final key in _wrongs.keys) {
+      final raw = _wrongs.get(key);
+      if (raw == null || raw['learnerId'] != learnerId) continue;
+      final created = DateTime.tryParse(raw['createdAt'] as String? ?? '');
+      if (created == null || !withinRecentDays(created, now)) drop.add(key);
+    }
+    if (drop.isNotEmpty) await _wrongs.deleteAll(drop);
+  }
+
+  @override
+  Future<void> deleteWrong(String learnerId, String id) async {
+    _check(learnerId);
+    await ensureFull();
+    final raw = _wrongs.get(id);
+    if (raw == null || raw['learnerId'] != learnerId) return;
+    await _wrongs.delete(id);
   }
 
   @override
@@ -274,6 +305,7 @@ class HiveAppStore implements AppStore {
       'correctCount': round.correctCount,
       'durationMs': round.durationMs,
       'createdAt': round.createdAt.toUtc().toIso8601String(),
+      'source': round.source,
     });
   }
 
@@ -295,6 +327,7 @@ class HiveAppStore implements AppStore {
             correctCount: map['correctCount'] as int,
             durationMs: map['durationMs'] as int,
             createdAt: DateTime.parse(map['createdAt'] as String),
+            source: map['source'] as String? ?? '',
           ),
         )
         .toList();
@@ -415,6 +448,43 @@ class HiveAppStore implements AppStore {
           ),
         )
         .toList();
+  }
+
+  /// Saves one finished practice. Rows older than 30 days are removed
+  /// here and on read.
+  @override
+  Future<void> saveTraining(TrainingPractice practice, DateTime now) async {
+    _check(practice.learnerId);
+    await ensureFull();
+    await _training.put(practice.id, practice.toJson());
+    await _dropOldTraining(practice.learnerId, now);
+  }
+
+  @override
+  Future<List<TrainingPractice>> readTraining(
+    String learnerId,
+    DateTime now,
+  ) async {
+    _check(learnerId);
+    await ensureFull();
+    await _dropOldTraining(learnerId, now);
+    final rows = _training.values
+        .where((map) => map['learnerId'] == learnerId)
+        .map(TrainingPractice.fromJson)
+        .toList();
+    rows.sort((a, b) => b.finishedAt.compareTo(a.finishedAt));
+    return rows;
+  }
+
+  Future<void> _dropOldTraining(String learnerId, DateTime now) async {
+    final drop = <dynamic>[];
+    for (final key in _training.keys) {
+      final raw = _training.get(key);
+      if (raw == null || raw['learnerId'] != learnerId) continue;
+      final finished = DateTime.tryParse(raw['finishedAt'] as String? ?? '');
+      if (finished == null || !trainingIsRecent(finished, now)) drop.add(key);
+    }
+    if (drop.isNotEmpty) await _training.deleteAll(drop);
   }
 }
 
@@ -545,6 +615,8 @@ Map<String, dynamic> _wrongToMap(WrongItem item) => {
   'failedStep': item.failedStep,
   'stepsJson': item.stepsJson,
   'reviewedOk': item.reviewedOk,
+  'practiceType': item.practiceType,
+  'practiceId': item.practiceId,
   'createdAt': item.createdAt.toUtc().toIso8601String(),
   'updatedAt': item.updatedAt.toUtc().toIso8601String(),
 };
@@ -560,6 +632,8 @@ WrongItem _wrongFromMap(Map map) => WrongItem(
   failedStep: map['failedStep'] as int?,
   stepsJson: map['stepsJson'] as String? ?? '[]',
   reviewedOk: map['reviewedOk'] as bool? ?? false,
+  practiceType: map['practiceType'] as String? ?? '',
+  practiceId: map['practiceId'] as String? ?? '',
   createdAt: DateTime.parse(map['createdAt'] as String),
   updatedAt: DateTime.parse(map['updatedAt'] as String),
 );

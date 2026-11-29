@@ -1,14 +1,25 @@
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../app/providers.dart';
 import '../app/theme.dart';
 import '../domain/core.dart';
+import '../domain/engine.dart';
 import '../l10n/copy.dart';
 import '../l10n/trick_zh.dart';
 import '../ui/avatars.dart';
+import '../ui/delete_child_dialog.dart';
+import '../ui/home_child_photo_grade_button.dart';
 import '../ui/kit.dart';
+import '../ui/platform_prompt.dart';
+import 'avatar_crop_page.dart';
 import 'speed_form.dart';
 
 class LoadingPage extends ConsumerWidget {
@@ -86,8 +97,10 @@ class _LearnerFormPageState extends ConsumerState<LearnerFormPage> {
   late final TextEditingController _name;
   String? _grade;
   String? _avatar;
+  String? _originalAvatar;
   String? _error;
   bool _busy = false;
+  bool _committed = false;
 
   bool _seededName = false;
 
@@ -99,7 +112,10 @@ class _LearnerFormPageState extends ConsumerState<LearnerFormPage> {
         : ref.read(appProvider).learnerById(widget.learnerId!);
     _name = TextEditingController(text: editing?.displayName ?? '');
     _grade = editing?.grade ?? (widget.guest ? '1' : null);
-    _avatar = editing?.avatar;
+    _avatar =
+        editing?.avatar ??
+        learnerAvatarIds[Random().nextInt(learnerAvatarIds.length)];
+    _originalAvatar = editing?.avatar;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       precacheLearnerAvatars(context);
@@ -108,6 +124,7 @@ class _LearnerFormPageState extends ConsumerState<LearnerFormPage> {
 
   @override
   void dispose() {
+    if (!_committed) _forgetPhoto(_avatar, keep: _originalAvatar);
     _name.dispose();
     super.dispose();
   }
@@ -116,9 +133,7 @@ class _LearnerFormPageState extends ConsumerState<LearnerFormPage> {
   Widget build(BuildContext context) {
     final app = ref.watch(appProvider);
     final t = Copy.of(context);
-    final avatar =
-        _avatar ??
-        learnerAvatarIds[app.learners.length % learnerAvatarIds.length];
+    final avatar = _avatar ?? learnerAvatarIds.first;
     if (widget.guest && !_seededName) {
       _seededName = true;
       _name.text = t.guest;
@@ -172,7 +187,7 @@ class _LearnerFormPageState extends ConsumerState<LearnerFormPage> {
             AppButton(
               label: t.save,
               busy: _busy,
-              onPressed: _grade == null
+              onPressed: _grade == null || _busy
                   ? null
                   : () async {
                       setState(() {
@@ -200,6 +215,8 @@ class _LearnerFormPageState extends ConsumerState<LearnerFormPage> {
                         });
                         return;
                       }
+                      _committed = true;
+                      _forgetPhoto(_originalAvatar, keep: avatar);
                       if (!context.mounted) return;
                       if (widget.guest && widget.learnerId == null) {
                         await app.enterChild(app.activeLearnerId!);
@@ -210,47 +227,232 @@ class _LearnerFormPageState extends ConsumerState<LearnerFormPage> {
                       }
                     },
             ),
+            if (editing) ...[
+              const SizedBox(height: AppSpace.s12),
+              TextButton(
+                onPressed: _busy ? null : _delete,
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.of(context).danger,
+                  disabledForegroundColor: AppColors.of(context).textMuted,
+                  backgroundColor: Colors.transparent,
+                  minimumSize: const Size.fromHeight(AppSpace.minTarget),
+                  shape: const RoundedRectangleBorder(),
+                ),
+                child: Text(t.delete),
+              ),
+            ],
           ],
         ),
       ),
       body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TextField(
-            controller: _name,
-            maxLength: 60,
-            decoration: InputDecoration(
-              labelText: t.name,
-              helperText: widget.guest ? t.guestNameHint : t.learnerNameHint,
+          const SizedBox(height: AppSpace.s8),
+          Center(
+            child: Semantics(
+              button: true,
+              label: t.chooseAvatar,
+              child: InkWell(
+                onTap: _busy ? null : _chooseAvatar,
+                customBorder: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: ChildAvatar(id: avatar, size: 96),
+              ),
             ),
           ),
           const SizedBox(height: AppSpace.s16),
-          Text(t.avatarWord, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: AppSpace.s8),
-          AvatarPicker(
-            selected: avatar,
-            onSelected: (value) => setState(() => _avatar = value),
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: _name,
+            builder: (context, value, _) {
+              final colors = AppColors.of(context);
+              return TextField(
+                controller: _name,
+                maxLength: 60,
+                textAlign: TextAlign.center,
+                decoration: InputDecoration(
+                  hintText: t.enterName,
+                  counterText: '',
+                  suffixText: '${value.text.characters.length}/60',
+                  suffixStyle: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: colors.textMuted),
+                ),
+              );
+            },
           ),
           const SizedBox(height: AppSpace.s16),
           Text(t.gradeWord, style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: AppSpace.s8),
-          // Compact chips keep grade + both avatar rows on the first screen.
-          Wrap(
-            spacing: AppSpace.s8,
-            runSpacing: AppSpace.s8,
-            children: [
-              for (final grade in grades)
-                ChoiceChip(
-                  label: Text(t.grade(grade)),
-                  selected: _grade == grade,
-                  onSelected: (selected) {
-                    if (!selected) return;
-                    setState(() => _grade = grade);
-                  },
-                ),
-            ],
-          ),
+          for (var row = 0; row < grades.length; row += 3) ...[
+            if (row > 0) const SizedBox(height: AppSpace.s8),
+            Row(
+              children: [
+                for (var column = 0; column < 3; column++) ...[
+                  if (column > 0) const SizedBox(width: AppSpace.s8),
+                  Expanded(
+                    child: _GradeChoice(
+                      label: t.grade(grades[row + column]),
+                      selected: _grade == grades[row + column],
+                      onTap: () =>
+                          setState(() => _grade = grades[row + column]),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ],
         ],
+      ),
+    );
+  }
+
+  Future<void> _chooseAvatar() async {
+    final choice = await showChildAvatarChoices(
+      context,
+      selected: _avatar ?? learnerAvatarIds.first,
+    );
+    if (!mounted || choice == null) return;
+    if (choice == childAvatarCamera || choice == childAvatarGallery) {
+      await _pickPhoto(
+        choice == childAvatarCamera ? ImageSource.camera : ImageSource.gallery,
+      );
+      return;
+    }
+    await _dropPendingPhoto();
+    if (mounted) setState(() => _avatar = choice);
+  }
+
+  Future<void> _pickPhoto(ImageSource source) async {
+    setState(() => _busy = true);
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: source,
+        maxWidth: 1600,
+        imageQuality: 90,
+      );
+      if (picked == null || !mounted) return;
+      final raw = await picked.readAsBytes();
+      if (!mounted) return;
+      final cropped = await Navigator.of(context).push<Uint8List>(
+        MaterialPageRoute(builder: (_) => AvatarCropPage(bytes: raw)),
+      );
+      if (cropped == null || !mounted) return;
+      final keep = await confirmAvatarPreview(context, MemoryImage(cropped));
+      if (!keep || !mounted) return;
+      final dir = await getApplicationDocumentsDirectory();
+      final folder = Directory('${dir.path}/learner-avatars');
+      if (!folder.existsSync()) await folder.create(recursive: true);
+      final path =
+          '${folder.path}/learner-avatar-${DateTime.now().microsecondsSinceEpoch}.png';
+      final file = File(path);
+      await file.writeAsBytes(cropped, flush: true);
+      await FileImage(file).evict();
+      await _dropPendingPhoto();
+      if (!mounted) return;
+      setState(() => _avatar = photoAvatarId(path));
+    } catch (_) {
+      if (!mounted) return;
+      showPlatformMessage(context, Copy.of(context).photoNotSaved);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _dropPendingPhoto() async {
+    _forgetPhoto(_avatar, keep: _originalAvatar);
+  }
+
+  void _forgetPhoto(String? id, {required String? keep}) {
+    if (id == null || id == keep || !isPhotoAvatar(id)) return;
+    final path = photoAvatarPath(id);
+    if (path == null) return;
+    final file = File(path);
+    if (file.existsSync()) file.deleteSync();
+  }
+
+  /// Child cards on the Me page open this form. Delete uses the shared dialog.
+  Future<void> _delete() async {
+    final id = widget.learnerId;
+    if (id == null || _busy) return;
+    final app = ref.read(appProvider);
+    final t = Copy.of(context);
+    final saved = app.learnerById(id)?.displayName ?? '';
+    final childName = _name.text.trim().isEmpty ? saved : _name.text.trim();
+    var removed = false;
+    await showDeleteChildConfirmDialog(
+      context: context,
+      childName: childName.isEmpty ? t.learnerStem : childName,
+      onConfirm: (pin) async {
+        if (!mounted) return t.parentCodeWrong;
+        setState(() {
+          _busy = true;
+          _error = null;
+        });
+        removed = await app.removeLearner(
+          id,
+          pin,
+          again: app.settings.parentPinHash == null ? pin : null,
+        );
+        if (removed) return null;
+        if (mounted) setState(() => _busy = false);
+        final until = app.settings.pinLockedUntil;
+        final now = DateTime.now();
+        if (until != null && now.isBefore(until)) {
+          return t.parentCodeWait(until.difference(now).inSeconds + 1);
+        }
+        return t.parentCodeWrong;
+      },
+    );
+    if (!mounted || !removed) return;
+    context.go('/prefs');
+  }
+}
+
+class _GradeChoice extends StatelessWidget {
+  const _GradeChoice({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final radius = BorderRadius.circular(AppSpace.rSm);
+    return Material(
+      color: selected ? colors.accent : colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: BorderSide(color: selected ? colors.accent : colors.border),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: radius,
+        splashFactory: InkRipple.splashFactory,
+        child: SizedBox(
+          height: AppSpace.minTarget,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.s8),
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: selected ? colors.onAccent : colors.text,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -289,14 +491,6 @@ class AdultHomePage extends ConsumerWidget {
                   label: t.tryAsGuest,
                   secondary: true,
                   onPressed: () => context.go('/learner/new?guest=1'),
-                ),
-                const SizedBox(height: AppSpace.s12),
-                AppButton(
-                  label: t.scanPaper,
-                  secondary: true,
-                  onPressed: app.active == null
-                      ? null
-                      : () => context.go('/scan'),
                 ),
               ],
             ),
@@ -428,6 +622,7 @@ class _LearnerRow extends ConsumerWidget {
                     _openLearner(context, ref, '/tricks?learner=${learner.id}'),
                 child: Text(t.trickLibrary),
               ),
+              HomeChildPhotoGradeButton(learnerId: learner.id),
             ],
           ),
           const SizedBox(height: AppSpace.s16),
@@ -446,13 +641,14 @@ class ChildHomePage extends ConsumerWidget {
     final learner = app.active;
     final t = Copy.of(context);
     if (learner == null) {
-      return PageFrame(title: t.todayPractice, body: Text(t.addLearnerFirst));
+      return PageFrame(title: t.todayPractice, body: const SizedBox.shrink());
     }
     final drills = factDrills(learner.grade);
     final mine = app.catalog
         .forGrade(learner.grade)
         .where((trick) => trick.ready)
         .take(3);
+    final colors = AppColors.of(context);
     return PageFrame(
       title: t.todayPractice,
       banner: app.banner,
@@ -460,6 +656,7 @@ class ChildHomePage extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _LearnerHomeCard(
+            learnerId: learner.id,
             avatarId: learner.avatar,
             name: learner.displayName,
             gradeLabel: t.grade(learner.grade),
@@ -469,9 +666,8 @@ class ChildHomePage extends ConsumerWidget {
                 : learner.streakNotice == 'reset'
                 ? t.streakReset
                 : null,
-            onTraining: () => context.go('/report/${learner.id}'),
+            onTraining: () => context.go('/training/${app.clock.today}'),
             onWrongBook: () => context.go('/review'),
-            onPhotoGrade: () => context.go('/scan'),
           ),
           const SizedBox(height: AppSpace.s16),
           _DailyPracticeCard(
@@ -480,18 +676,19 @@ class ChildHomePage extends ConsumerWidget {
             onPressed: () => _startDaily(context, ref, learner.grade),
           ),
           const SizedBox(height: AppSpace.s16),
+          _SpeedHomeCard(
+            level: learner.grade,
+            initial: speedForLevel(speedDefault(learner.grade), learner.grade),
+            onStart: (config) => _openSpeed(context, ref, config),
+          ),
+          const SizedBox(height: AppSpace.s16),
           _TrainingCard(
+            fill: colors.butter,
             children: [
-              _SpeedHomeCard(
-                level: learner.grade,
-                initial: speedForLevel(
-                  speedDefault(learner.grade),
-                  learner.grade,
-                ),
-                onStart: (config) => _openSpeed(context, ref, config),
-              ),
               _SectionLabel(
                 title: t.mathTricks,
+                color: Color.lerp(colors.butter, colors.warning, 0.18),
+                mark: true,
                 onPressed: () => context.go('/tricks'),
               ),
               for (final trick in mine)
@@ -500,15 +697,21 @@ class ChildHomePage extends ConsumerWidget {
                   caption: trick.example.prompt,
                   onPressed: () => context.go('/tricks/${trick.id}'),
                 ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.s16),
+          _TrainingCard(
+            children: [
               _SectionLabel(
                 title: t.facts,
+                color: colors.accent,
                 onPressed: () => context.go('/tricks?tab=facts'),
               ),
               for (final drill in drills)
                 _PracticeRow(
                   title: t.factTitle(drill.title),
                   caption: drill.sample,
-                  onPressed: () => _startDrill(context, ref, drill.config),
+                  onPressed: () => _startDrill(context, ref, drill),
                 ),
             ],
           ),
@@ -537,7 +740,9 @@ class ChildHomePage extends ConsumerWidget {
     if (snapshot != null && open != null) {
       await ref.read(speedProvider).resume(snapshot);
     } else {
-      await ref.read(speedProvider).start(dailyPractice(grade));
+      await ref
+          .read(speedProvider)
+          .start(dailyPractice(grade), recordType: 'daily');
     }
     if (context.mounted) context.go('/speed/run');
   }
@@ -545,25 +750,28 @@ class ChildHomePage extends ConsumerWidget {
   Future<void> _startDrill(
     BuildContext context,
     WidgetRef ref,
-    SpeedConfig config,
+    FactDrill drill,
   ) async {
-    await ref.read(speedProvider).start(config);
+    await ref
+        .read(speedProvider)
+        .start(drill.config, recordType: 'fact:${drill.title}');
     if (context.mounted) context.go('/speed/run');
   }
 }
 
 class _LearnerHomeCard extends StatelessWidget {
   const _LearnerHomeCard({
+    required this.learnerId,
     required this.avatarId,
     required this.name,
     required this.gradeLabel,
     required this.streakLabel,
     required this.onTraining,
     required this.onWrongBook,
-    required this.onPhotoGrade,
     this.streakNotice,
   });
 
+  final String learnerId;
   final String avatarId;
   final String name;
   final String gradeLabel;
@@ -571,7 +779,6 @@ class _LearnerHomeCard extends StatelessWidget {
   final String? streakNotice;
   final VoidCallback onTraining;
   final VoidCallback onWrongBook;
-  final VoidCallback onPhotoGrade;
 
   @override
   Widget build(BuildContext context) {
@@ -581,100 +788,75 @@ class _LearnerHomeCard extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.surface,
-        borderRadius: BorderRadius.circular(AppSpace.rMd),
+        borderRadius: BorderRadius.circular(AppSpace.rLg),
         border: Border.all(color: colors.border),
         boxShadow: colors.cardShadow,
       ),
       child: Padding(
-        padding: const EdgeInsets.all(AppSpace.s16),
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            ChildAvatar(id: avatarId, size: childPortraitSize),
+            const SizedBox(height: AppSpace.s12),
+            ChildNameGrade(name: name, gradeLabel: gradeLabel),
+            const SizedBox(height: AppSpace.s8),
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                ChildAvatar(id: avatarId, size: 64),
-                const SizedBox(width: AppSpace.s12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(name, style: theme.textTheme.titleMedium),
-                      const SizedBox(height: AppSpace.s4),
-                      Text(
-                        '${t.learningStage} · $gradeLabel',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colors.textMuted,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpace.s4),
-                      Text(
-                        streakLabel,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.textMuted,
-                        ),
-                      ),
-                      if (streakNotice != null) ...[
-                        const SizedBox(height: AppSpace.s8),
-                        Text(
-                          streakNotice!,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.warning,
-                          ),
-                        ),
-                      ],
-                    ],
+                Icon(
+                  Icons.local_fire_department_rounded,
+                  size: 18,
+                  color: colors.warning,
+                ),
+                const SizedBox(width: 2),
+                Text(
+                  streakLabel,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.text,
                   ),
                 ),
               ],
             ),
+            if (streakNotice != null) ...[
+              const SizedBox(height: AppSpace.s8),
+              Text(
+                streakNotice!,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.warning,
+                ),
+              ),
+            ],
             const SizedBox(height: AppSpace.s16),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.sunken,
-                borderRadius: BorderRadius.circular(AppSpace.rSm),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _LearnerHomeAction(
-                      icon: Icons.insights_outlined,
-                      label: t.trainingStatus,
-                      onPressed: onTraining,
-                    ),
+            Row(
+              children: [
+                Expanded(
+                  child: _LearnerHomeAction(
+                    fill: colors.sky,
+                    icon: Icons.schedule_rounded,
+                    label: t.practiceRecords,
+                    onPressed: onTraining,
                   ),
-                  SizedBox(
-                    height: 44,
-                    child: VerticalDivider(
-                      width: 1,
-                      thickness: 1,
-                      color: colors.border,
-                    ),
+                ),
+                const SizedBox(width: AppSpace.s8),
+                Expanded(
+                  child: _LearnerHomeAction(
+                    fill: colors.peach,
+                    icon: Icons.menu_book_rounded,
+                    label: t.wrongProblems,
+                    onPressed: onWrongBook,
                   ),
-                  Expanded(
-                    child: _LearnerHomeAction(
-                      icon: Icons.menu_book_outlined,
-                      label: t.wrongProblems,
-                      onPressed: onWrongBook,
-                    ),
+                ),
+                const SizedBox(width: AppSpace.s8),
+                Expanded(
+                  child: HomeChildPhotoGradeButton(
+                    learnerId: learnerId,
+                    compact: true,
+                    fill: colors.butter,
                   ),
-                  SizedBox(
-                    height: 44,
-                    child: VerticalDivider(
-                      width: 1,
-                      thickness: 1,
-                      color: colors.border,
-                    ),
-                  ),
-                  Expanded(
-                    child: _LearnerHomeAction(
-                      icon: Icons.photo_camera_outlined,
-                      label: t.scanPaper,
-                      onPressed: onPhotoGrade,
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ],
         ),
@@ -685,11 +867,13 @@ class _LearnerHomeCard extends StatelessWidget {
 
 class _LearnerHomeAction extends StatelessWidget {
   const _LearnerHomeAction({
+    required this.fill,
     required this.icon,
     required this.label,
     required this.onPressed,
   });
 
+  final Color fill;
   final IconData icon;
   final String label;
   final VoidCallback onPressed;
@@ -697,11 +881,13 @@ class _LearnerHomeAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final radius = BorderRadius.circular(AppSpace.rPill);
     return Material(
-      color: Colors.transparent,
+      color: fill,
+      borderRadius: radius,
       child: InkWell(
         onTap: onPressed,
-        borderRadius: BorderRadius.circular(AppSpace.rSm),
+        borderRadius: radius,
         child: Padding(
           padding: const EdgeInsets.symmetric(
             vertical: AppSpace.s12,
@@ -710,17 +896,16 @@ class _LearnerHomeAction extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 22, color: colors.accent),
+              Icon(icon, size: 22, color: colors.accentInk),
               const SizedBox(height: AppSpace.s4),
               Text(
                 label,
                 textAlign: TextAlign.center,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: colors.text,
-                  fontWeight: FontWeight.w600,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.labelSmall?.copyWith(color: colors.text),
               ),
             ],
           ),
@@ -745,18 +930,16 @@ class _DailyPracticeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Copy.of(context);
     final colors = AppColors.of(context);
+    final radius = BorderRadius.circular(AppSpace.rLg);
     return DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppSpace.rMd),
+        borderRadius: radius,
         boxShadow: colors.cardShadow,
       ),
       child: Material(
-        color: colors.surface,
+        color: colors.peach,
         clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppSpace.rMd),
-          side: BorderSide(color: colors.border),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: radius),
         child: InkWell(
           onTap: onPressed,
           child: Padding(
@@ -766,6 +949,12 @@ class _DailyPracticeCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
+                    Icon(
+                      Icons.cloud_rounded,
+                      size: 20,
+                      color: colors.warning.withValues(alpha: 0.7),
+                    ),
+                    const SizedBox(width: AppSpace.s8),
                     Expanded(
                       child: Text(
                         t.dailyPractice,
@@ -780,22 +969,28 @@ class _DailyPracticeCard extends StatelessWidget {
                   children: [
                     Expanded(
                       child: _DailyFigure(
+                        icon: Icons.tag_rounded,
                         value: '${tally.answered}',
                         label: t.problemCount,
+                        valueColor: colors.accentInk,
                       ),
                     ),
                     const _DailyDash(),
                     Expanded(
                       child: _DailyFigure(
+                        icon: Icons.check_rounded,
                         value: tally.accuracyLabel,
                         label: t.accuracy,
+                        valueColor: colors.success,
                       ),
                     ),
                     const _DailyDash(),
                     Expanded(
                       child: _DailyFigure(
+                        icon: Icons.schedule_rounded,
                         value: clockLabel(tally.durationMs),
                         label: t.practiceTime,
+                        valueColor: colors.warning,
                       ),
                     ),
                   ],
@@ -826,9 +1021,11 @@ class _DailyStars extends StatelessWidget {
         children: [
           for (var i = 0; i < 3; i++)
             Icon(
-              i < earned ? Icons.star_rounded : Icons.star_border_rounded,
-              size: 20,
-              color: i < earned ? colors.warning : colors.textMuted,
+              i < earned ? Icons.star_rounded : Icons.star_rounded,
+              size: 28,
+              color: i < earned
+                  ? colors.warning
+                  : colors.warning.withValues(alpha: 0.28),
             ),
         ],
       ),
@@ -880,19 +1077,35 @@ class _DailyDashPainter extends CustomPainter {
 }
 
 class _DailyFigure extends StatelessWidget {
-  const _DailyFigure({required this.value, required this.label});
+  const _DailyFigure({
+    required this.icon,
+    required this.value,
+    required this.label,
+    required this.valueColor,
+  });
 
+  final IconData icon;
   final String value;
   final String label;
+  final Color valueColor;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = AppColors.of(context);
     return Column(
       children: [
+        Icon(icon, size: 18, color: colors.textMuted),
+        const SizedBox(height: AppSpace.s4),
         FittedBox(
           fit: BoxFit.scaleDown,
-          child: Text(value, style: theme.textTheme.titleMedium),
+          child: Text(
+            value,
+            style: theme.textTheme.headlineSmall?.copyWith(
+              color: valueColor,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
         ),
         const SizedBox(height: AppSpace.s4),
         Text(
@@ -908,9 +1121,10 @@ class _DailyFigure extends StatelessWidget {
 }
 
 class _TrainingCard extends StatelessWidget {
-  const _TrainingCard({required this.children});
+  const _TrainingCard({required this.children, this.fill});
 
   final List<Widget> children;
+  final Color? fill;
 
   @override
   Widget build(BuildContext context) {
@@ -925,18 +1139,16 @@ class _TrainingCard extends StatelessWidget {
       lines.add(child);
       previous = child;
     }
+    final radius = BorderRadius.circular(AppSpace.rLg);
     return DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppSpace.rMd),
+        borderRadius: radius,
         boxShadow: colors.cardShadow,
       ),
       child: Material(
-        color: colors.surface,
+        color: fill ?? colors.surface,
         clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppSpace.rMd),
-          side: BorderSide(color: colors.border),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: radius),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: lines,
@@ -947,23 +1159,51 @@ class _TrainingCard extends StatelessWidget {
 }
 
 class _SectionLabel extends StatelessWidget {
-  const _SectionLabel({required this.title, required this.onPressed});
+  const _SectionLabel({
+    required this.title,
+    required this.onPressed,
+    this.color,
+    this.mark = false,
+  });
 
   final String title;
   final VoidCallback onPressed;
+  final Color? color;
+  final bool mark;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onPressed,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpace.s16,
-          AppSpace.s16,
-          AppSpace.s16,
-          AppSpace.s8,
+    final colors = AppColors.of(context);
+    return Material(
+      color: color ?? colors.sunken,
+      child: InkWell(
+        onTap: onPressed,
+        child: Container(
+          height: AppSpace.header,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpace.s16),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: colors.border)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              if (mark) ...[
+                Icon(Icons.add_rounded, size: 18, color: colors.accentInk),
+                const SizedBox(width: AppSpace.s4),
+                Icon(Icons.remove_rounded, size: 18, color: colors.warning),
+                const SizedBox(width: AppSpace.s8),
+              ],
+              Icon(Icons.chevron_right_rounded, color: colors.textMuted),
+            ],
+          ),
         ),
-        child: Text(title, style: Theme.of(context).textTheme.titleMedium),
       ),
     );
   }
@@ -1018,7 +1258,8 @@ class _PracticeRow extends StatelessWidget {
                 ),
               ),
               if (trailing != null) trailing!,
-              if (enabled) Icon(Icons.chevron_right, color: colors.textMuted),
+              if (enabled)
+                Icon(Icons.chevron_right_rounded, color: colors.textMuted),
             ],
           ),
         ),
@@ -1052,26 +1293,98 @@ class _SpeedHomeCardState extends State<_SpeedHomeCard> {
   }
 
   @override
+  void didUpdateWidget(covariant _SpeedHomeCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.level != widget.level) _config = widget.initial;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final t = Copy.of(context);
+    final colors = AppColors.of(context);
+    final theme = Theme.of(context);
     final summary = _config.summary(language: t.language);
-    return _PracticeRow(
-      title: t.speedDrill,
-      caption: summary,
-      onPressed: () => widget.onStart(_config),
-      trailing: IconButton(
-        tooltip: t.settings,
-        onPressed: () async {
-          final next = await showSpeedSetupDialog(
-            context,
-            config: _config,
-            level: widget.level,
-          );
-          if (next != null && mounted) {
-            setState(() => _config = next);
-          }
-        },
-        icon: const Icon(Icons.settings),
+    final examples = speedExamplePrompts(_config, widget.level);
+    final chipFills = [colors.peach, colors.butter, colors.accent];
+    final radius = BorderRadius.circular(AppSpace.rLg);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: colors.cardShadow,
+      ),
+      child: Material(
+        color: colors.sky,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: radius),
+        child: InkWell(
+          onTap: () => widget.onStart(_config),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpace.s16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        t.speedDrill,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: t.settings,
+                      style: IconButton.styleFrom(
+                        backgroundColor: colors.surface,
+                        foregroundColor: colors.accentInk,
+                        shape: const CircleBorder(),
+                        fixedSize: const Size(40, 40),
+                      ),
+                      onPressed: () async {
+                        final next = await showSpeedSetupDialog(
+                          context,
+                          config: _config,
+                          level: widget.level,
+                        );
+                        if (next != null && mounted) {
+                          setState(() => _config = next);
+                        }
+                      },
+                      icon: const Icon(Icons.settings_rounded),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpace.s12),
+                Text(summary, style: theme.textTheme.bodyMedium),
+                const SizedBox(height: AppSpace.s12),
+                Wrap(
+                  spacing: AppSpace.s8,
+                  runSpacing: AppSpace.s8,
+                  children: [
+                    for (var i = 0; i < examples.length; i++)
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: chipFills[i % chipFills.length],
+                          borderRadius: BorderRadius.circular(AppSpace.rMd),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpace.s12,
+                            vertical: AppSpace.s8,
+                          ),
+                          child: MathText(
+                            text: examples[i],
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

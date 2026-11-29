@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../app/providers.dart';
+import '../app/theme.dart';
 import '../l10n/copy.dart';
 import '../pages/extra_pages.dart';
 import '../pages/home_pages.dart';
@@ -51,7 +50,9 @@ class _MainTabsState extends State<MainTabs> {
         index: widget.index,
         sizing: StackFit.expand,
         children: [
-          _visited.contains(0) ? const ChildHomePage() : const SizedBox.shrink(),
+          _visited.contains(0)
+              ? const ChildHomePage()
+              : const SizedBox.shrink(),
           _visited.contains(1) ? _practice() : const SizedBox.shrink(),
           _visited.contains(2) ? _report() : const SizedBox.shrink(),
           _visited.contains(3)
@@ -78,29 +79,25 @@ class _MainTabsState extends State<MainTabs> {
     );
   }
 
-  Widget _report() {
-    final id = widget.reportLearnerId;
-    if (id == null || id.isEmpty) return const SizedBox.shrink();
-    return ReportPage(key: ValueKey(id), learnerId: id);
-  }
+  Widget _report() => const ChildrenReportPage();
 }
 
-class ChildNavBar extends ConsumerWidget {
+class ChildNavBar extends StatelessWidget {
   const ChildNavBar({super.key, required this.index});
 
   final int index;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final learnerId = ref.watch(appProvider).activeLearnerId;
+  Widget build(BuildContext context) {
     final t = Copy.of(context);
-    final colors = Theme.of(context).colorScheme;
+    final colors = AppColors.of(context);
     return NavigationBar(
       selectedIndex: index,
-      height: 64,
+      height: 72,
       backgroundColor: colors.surface,
-      elevation: 3,
-      shadowColor: colors.shadow,
+      elevation: 0,
+      shadowColor: Colors.transparent,
+      indicatorColor: colors.accent,
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       onDestinationSelected: (value) {
         switch (value) {
@@ -109,30 +106,30 @@ class ChildNavBar extends ConsumerWidget {
           case 1:
             context.go('/tricks');
           case 2:
-            if (learnerId != null) context.go('/report/$learnerId');
+            context.go('/report');
           case 3:
             context.go('/prefs');
         }
       },
       destinations: [
         NavigationDestination(
-          icon: const Icon(Icons.home_outlined),
-          selectedIcon: const Icon(Icons.home),
+          icon: const Icon(Icons.home_rounded),
+          selectedIcon: const Icon(Icons.home_rounded),
           label: t.home,
         ),
         NavigationDestination(
-          icon: const Icon(Icons.grid_view_outlined),
-          selectedIcon: const Icon(Icons.grid_view),
-          label: t.practice,
+          icon: const Icon(Icons.grid_view_rounded),
+          selectedIcon: const Icon(Icons.grid_view_rounded),
+          label: t.allTricks,
         ),
         NavigationDestination(
-          icon: const Icon(Icons.bar_chart_outlined),
-          selectedIcon: const Icon(Icons.bar_chart),
+          icon: const Icon(Icons.bar_chart_rounded),
+          selectedIcon: const Icon(Icons.bar_chart_rounded),
           label: t.report,
         ),
         NavigationDestination(
-          icon: const Icon(Icons.person_outline),
-          selectedIcon: const Icon(Icons.person),
+          icon: const Icon(Icons.person_rounded),
+          selectedIcon: const Icon(Icons.person_rounded),
           label: t.me,
         ),
       ],

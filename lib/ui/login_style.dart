@@ -9,23 +9,23 @@ class LoginStyle {
   const LoginStyle._();
 
   // Background and text. Soft off-white, sky blue, readable ink.
-  static const Color background = Color(0xFFF7FAFC);
-  static const Color accent = Color(0xFF3490DC);
-  static const Color accentSoft = Color(0xFFE7F2FB);
+  static const Color background = Color(0xFFFFF6EC);
+  static const Color accent = Color(0xFF2F8F7C);
+  static const Color accentSoft = Color(0xFFDDF6F0);
 
   /// Darker sky blue for 14–16px text on [background] and white buttons.
   /// [accent] is the border and brand color; it is too light for body type.
-  static const Color accentText = Color(0xFF2B6CB0);
+  static const Color accentText = Color(0xFF246E60);
   static const Color success = Color(0xFF48BB78);
   static const Color successSoft = Color(0xFFE5F6ED);
   static const Color warning = Color(0xFFED8936);
   static const Color warningSoft = Color(0xFFFDF0E6);
-  static const Color textMain = Color(0xFF2D3748);
-  static const Color textSecondary = Color(0xFF718096);
+  static const Color textMain = Color(0xFF5C4A3A);
+  static const Color textSecondary = Color(0xFF8A7566);
 
   /// Darker orange so short error lines stay readable on [background].
   static const Color warningText = Color(0xFF9C4221);
-  static const Color divider = Color(0xFFE2E8F0);
+  static const Color divider = Color(0xFFF0E0D0);
 
   // Official control colors. Do not recolor the Google or Apple marks.
   static const Color googleFill = Color(0xFFFFFFFF);
@@ -40,9 +40,9 @@ class LoginStyle {
   static const Color guestFill = Color(0xFFFFFFFF);
 
   // Radius. Shared by every login button.
-  static const double radius = 12;
+  static const double radius = 24;
   static const double logoRadius = 28;
-  static const double blockRadius = 8;
+  static const double blockRadius = 16;
 
   // Spacing.
   static const double pageHorizontal = 24;

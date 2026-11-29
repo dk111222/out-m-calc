@@ -13,97 +13,41 @@ import 'data/device_paths.dart';
 import 'data/hive_store.dart';
 import 'domain/catalog.dart';
 import 'l10n/copy.dart';
+import 'ui/add_child_guide.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   return buildRouter(ref.read(appProvider));
 });
 
-const launchBackground = Color(0xFFF4F1EA);
-
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   DevicePaths.install();
-  // Draw an opaque cover immediately. Holding the first frame, or using a
-  // transparent view, keeps the Android 12 splash up until that frame exists,
-  // so a slow open looks like the launch screen never leaves.
-  runApp(const BootApp());
+  // The Android window stays up until this returns. The first Flutter frame
+  // is already sign-in or home.
+  runApp(await _openApp());
 }
 
-class BootApp extends StatefulWidget {
-  const BootApp({super.key});
-
-  @override
-  State<BootApp> createState() => _BootAppState();
-}
-
-class _BootAppState extends State<BootApp> {
-  Widget? _child;
-  Object? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _start();
-  }
-
-  Future<void> _start() async {
-    try {
-      final store = HiveAppStore();
-      final catalogText = rootBundle.loadString('assets/tricks/catalog.json');
-      final ready = await Future.wait([
-        store.init(),
-        catalogText,
-      ]).timeout(const Duration(seconds: 12));
-      final catalog = Catalog.parse(ready[1] as String);
-      final app = AppController(store: store, catalog: catalog);
-      await app.boot().timeout(const Duration(seconds: 12));
-      if (!mounted) return;
-      setState(() {
-        _child = ProviderScope(
-          overrides: [
-            storeProvider.overrideWithValue(store),
-            appProvider.overrideWith((ref) => app),
-          ],
-          child: const StepMathApp(),
-        );
-      });
-    } catch (error, stack) {
-      debugPrint('$error\n$stack');
-      if (mounted) setState(() => _error = error);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_error != null) return StartupFailed(message: '$_error');
-    return _child ?? const LaunchCover();
-  }
-}
-
-class LaunchCover extends StatelessWidget {
-  const LaunchCover({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final dark =
-        WidgetsBinding.instance.platformDispatcher.platformBrightness ==
-        Brightness.dark;
-    return ColoredBox(
-      color: dark ? const Color(0xFF161A18) : launchBackground,
-      child: Center(
-        child: Directionality(
-          textDirection: TextDirection.ltr,
-          child: Text(
-            'StepMath',
-            style: TextStyle(
-              color: dark ? const Color(0xFFF4F1EA) : const Color(0xFF1C1B19),
-              fontSize: 28,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-      ),
+Future<Widget> _openApp() async {
+  try {
+    final store = HiveAppStore();
+    final catalogText = rootBundle.loadString('assets/tricks/catalog.json');
+    final ready = await Future.wait([
+      store.init(),
+      catalogText,
+    ]).timeout(const Duration(seconds: 12));
+    final catalog = Catalog.parse(ready[1] as String);
+    final app = AppController(store: store, catalog: catalog);
+    await app.boot().timeout(const Duration(seconds: 12));
+    return ProviderScope(
+      overrides: [
+        storeProvider.overrideWithValue(store),
+        appProvider.overrideWith((ref) => app),
+      ],
+      child: const StepMathApp(),
     );
+  } catch (error, stack) {
+    debugPrint('$error\n$stack');
+    return StartupFailed(message: '$error');
   }
 }
 
@@ -176,7 +120,16 @@ class StepMathApp extends ConsumerWidget {
                     .clamp(0.85, 1.3);
             return MediaQuery(
               data: media.copyWith(textScaler: TextScaler.linear(product)),
-              child: RepaintBoundary(child: child ?? const SizedBox.shrink()),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  RepaintBoundary(child: child ?? const SizedBox.shrink()),
+                  AddChildGuideOverlay(
+                    router: router,
+                    onOpen: () => router.go(addChildGuideLocation()),
+                  ),
+                ],
+              ),
             );
           },
         );

@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'core.dart';
 import 'engine.dart';
+import 'training_record.dart';
 
 class RoundMiss {
   const RoundMiss({
@@ -68,6 +69,8 @@ class PracticeView {
     this.previousCorrect,
     this.misses = const [],
     this.elapsedMs = 0,
+    this.answers = const [],
+    this.recordType = '',
   });
 
   final String learnerId;
@@ -93,6 +96,10 @@ class PracticeView {
   final bool? previousCorrect;
   final List<RoundMiss> misses;
   final int elapsedMs;
+  final List<TrainingQuestion> answers;
+
+  /// How this round should appear in the practice log: trick, repair, or scan.
+  final String recordType;
 
   Problem? get current =>
       index >= 0 && index < items.length ? items[index] : null;
@@ -105,6 +112,7 @@ class PracticeView {
     required String trickId,
     required List<Problem> items,
     String? repairWrongId,
+    String recordType = '',
   }) {
     final first = items.first;
     final phase = first.review ? 'review' : (first.guided ? 'guided' : 'final');
@@ -127,6 +135,7 @@ class PracticeView {
       missedNotes: const [],
       repairWrongId: repairWrongId,
       active: true,
+      recordType: recordType,
     );
   }
 
@@ -155,6 +164,7 @@ class PracticeView {
     bool? previousCorrect,
     List<RoundMiss>? misses,
     int? elapsedMs,
+    List<TrainingQuestion>? answers,
   }) {
     return PracticeView(
       learnerId: learnerId,
@@ -184,6 +194,8 @@ class PracticeView {
       previousCorrect: previousCorrect ?? this.previousCorrect,
       misses: misses ?? this.misses,
       elapsedMs: elapsedMs ?? this.elapsedMs,
+      answers: answers ?? this.answers,
+      recordType: recordType,
     );
   }
 
@@ -211,6 +223,8 @@ class PracticeView {
     'previousCorrect': previousCorrect,
     'misses': misses.map((miss) => miss.toJson()).toList(),
     'elapsedMs': elapsedMs,
+    'answers': answers.map((item) => item.toJson()).toList(),
+    'recordType': recordType,
   };
 
   factory PracticeView.fromJson(Map<String, dynamic> json) {
@@ -242,6 +256,8 @@ class PracticeView {
           .map((item) => RoundMiss.fromJson(item as Map<String, dynamic>))
           .toList(),
       elapsedMs: json['elapsedMs'] as int? ?? 0,
+      answers: TrainingQuestion.listFrom(json['answers']),
+      recordType: json['recordType'] as String? ?? '',
     );
   }
 }
@@ -443,6 +459,9 @@ PracticeView _afterItem(
       ),
     );
   }
+  final userAnswer = correct
+      ? item.finalAnswer
+      : (view.firstWrongInput ?? view.shownWrongFinal ?? view.draft);
   return view.copy(
     mark: correct ? 'correct' : null,
     clearMark: !correct,
@@ -451,6 +470,15 @@ PracticeView _afterItem(
     correctCount: view.correctCount + (correct ? 1 : 0),
     missedNotes: notes,
     misses: misses,
+    answers: [
+      ...view.answers,
+      TrainingQuestion(
+        question: item.prompt,
+        userAnswer: userAnswer,
+        rightAnswer: item.finalAnswer,
+        isCorrect: correct,
+      ),
+    ],
   );
 }
 
@@ -475,7 +503,7 @@ AttemptDraft _draft(
     mode: resolvedMode,
     steps: item.steps,
     reviewSlot: item.reviewSlot,
-    repairWrongId: view.repairWrongId,
+    repairWrongId: item.repairWrongId ?? view.repairWrongId,
     bookWrong: false,
   );
 }
@@ -502,6 +530,8 @@ class SpeedView {
     this.previousAnswer,
     this.previousCorrect,
     this.misses = const [],
+    this.answers = const [],
+    this.recordType = '',
   });
 
   final String learnerId;
@@ -527,6 +557,10 @@ class SpeedView {
   final String? previousAnswer;
   final bool? previousCorrect;
   final List<RoundMiss> misses;
+  final List<TrainingQuestion> answers;
+
+  /// How this round should appear in the practice log: daily, speed, or a fact.
+  final String recordType;
 
   int get problemsLeft =>
       config.limitMode == 'count' ? max(0, config.limitValue - answered) : 0;
@@ -541,6 +575,7 @@ class SpeedView {
     required SpeedConfig config,
     required List<Problem> items,
     required int previousBest,
+    String recordType = 'speed',
   }) {
     return SpeedView(
       learnerId: learnerId,
@@ -559,6 +594,7 @@ class SpeedView {
       mark: null,
       active: true,
       previousBest: previousBest,
+      recordType: recordType,
     );
   }
 
@@ -580,6 +616,7 @@ class SpeedView {
     String? previousAnswer,
     bool? previousCorrect,
     List<RoundMiss>? misses,
+    List<TrainingQuestion>? answers,
   }) {
     return SpeedView(
       learnerId: learnerId,
@@ -602,6 +639,8 @@ class SpeedView {
       previousAnswer: previousAnswer ?? this.previousAnswer,
       previousCorrect: previousCorrect ?? this.previousCorrect,
       misses: misses ?? this.misses,
+      answers: answers ?? this.answers,
+      recordType: recordType,
     );
   }
 
@@ -626,6 +665,8 @@ class SpeedView {
     'previousAnswer': previousAnswer,
     'previousCorrect': previousCorrect,
     'misses': misses.map((miss) => miss.toJson()).toList(),
+    'answers': answers.map((item) => item.toJson()).toList(),
+    'recordType': recordType,
   };
 
   factory SpeedView.fromJson(Map<String, dynamic> json) {
@@ -654,6 +695,8 @@ class SpeedView {
       misses: (json['misses'] as List? ?? const [])
           .map((item) => RoundMiss.fromJson(item as Map<String, dynamic>))
           .toList(),
+      answers: TrainingQuestion.listFrom(json['answers']),
+      recordType: json['recordType'] as String? ?? '',
     );
   }
 }
@@ -726,6 +769,15 @@ SpeedEffect speedSubmit(SpeedView view) {
         steps: item.steps,
       ),
   ];
+  final answers = [
+    ...view.answers,
+    TrainingQuestion(
+      question: item.prompt,
+      userAnswer: view.draft,
+      rightAnswer: item.finalAnswer,
+      isCorrect: correct,
+    ),
+  ];
   final next = view.copy(
     draft: '',
     correct: view.correct + (correct ? 1 : 0),
@@ -737,6 +789,7 @@ SpeedEffect speedSubmit(SpeedView view) {
     previousAnswer: view.draft,
     previousCorrect: correct,
     misses: misses,
+    answers: answers,
   );
   final finished = speedEnded(next);
   return SpeedEffect(

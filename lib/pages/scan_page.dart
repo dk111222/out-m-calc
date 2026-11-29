@@ -726,7 +726,7 @@ class _RegionPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
-        ..color = const Color(0xFFE23B32),
+        ..color = const Color(0xFFE08A80),
     );
   }
 

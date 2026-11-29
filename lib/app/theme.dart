@@ -15,9 +15,9 @@ class AppSpace {
   static const s24 = 24.0;
   static const s32 = 32.0;
   static const s48 = 48.0;
-  static const rSm = 8.0;
-  static const rMd = 12.0;
-  static const rLg = 16.0;
+  static const rSm = 16.0;
+  static const rMd = 20.0;
+  static const rLg = 24.0;
   static const rPill = 999.0;
   static const minTarget = 48.0;
   static const header = 56.0;
@@ -37,7 +37,11 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.text,
     required this.textMuted,
     required this.accent,
+    required this.accentInk,
     required this.onAccent,
+    required this.peach,
+    required this.sky,
+    required this.butter,
     required this.danger,
     required this.success,
     required this.warning,
@@ -56,7 +60,11 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color text;
   final Color textMuted;
   final Color accent;
+  final Color accentInk;
   final Color onAccent;
+  final Color peach;
+  final Color sky;
+  final Color butter;
   final Color danger;
   final Color success;
   final Color warning;
@@ -92,7 +100,11 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? text,
     Color? textMuted,
     Color? accent,
+    Color? accentInk,
     Color? onAccent,
+    Color? peach,
+    Color? sky,
+    Color? butter,
     Color? danger,
     Color? success,
     Color? warning,
@@ -111,7 +123,11 @@ class AppColors extends ThemeExtension<AppColors> {
       text: text ?? this.text,
       textMuted: textMuted ?? this.textMuted,
       accent: accent ?? this.accent,
+      accentInk: accentInk ?? this.accentInk,
       onAccent: onAccent ?? this.onAccent,
+      peach: peach ?? this.peach,
+      sky: sky ?? this.sky,
+      butter: butter ?? this.butter,
       danger: danger ?? this.danger,
       success: success ?? this.success,
       warning: warning ?? this.warning,
@@ -135,7 +151,11 @@ class AppColors extends ThemeExtension<AppColors> {
       text: Color.lerp(text, other.text, t)!,
       textMuted: Color.lerp(textMuted, other.textMuted, t)!,
       accent: Color.lerp(accent, other.accent, t)!,
+      accentInk: Color.lerp(accentInk, other.accentInk, t)!,
       onAccent: Color.lerp(onAccent, other.onAccent, t)!,
+      peach: Color.lerp(peach, other.peach, t)!,
+      sky: Color.lerp(sky, other.sky, t)!,
+      butter: Color.lerp(butter, other.butter, t)!,
       danger: Color.lerp(danger, other.danger, t)!,
       success: Color.lerp(success, other.success, t)!,
       warning: Color.lerp(warning, other.warning, t)!,
@@ -150,19 +170,23 @@ class AppColors extends ThemeExtension<AppColors> {
 
 ThemeData buildTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
-  const ink = Color(0xFF1C2330);
+  const ink = Color(0xFF5C4A3A);
   final colors = dark
       ? const AppColors(
-          bg: Color(0xFF161A18),
-          surface: Color(0xFF222824),
-          sunken: Color(0xFF1B201E),
-          border: Color(0xFF3C433E),
-          borderInput: Color(0xFFC2B8A6),
-          text: Color(0xFFF3EFE6),
-          textMuted: Color(0xFFC9C1B3),
-          accent: Color(0xFF9DCDC2),
-          onAccent: Color(0xFF10211C),
-          danger: Color(0xFFF0B4AE),
+          bg: Color(0xFF241C16),
+          surface: Color(0xFF2E261F),
+          sunken: Color(0xFF261F19),
+          border: Color(0xFF4A3E34),
+          borderInput: Color(0xFFC9B5A2),
+          text: Color(0xFFF6EFE6),
+          textMuted: Color(0xFFD4C4B4),
+          accent: Color(0xFF8ED9C8),
+          accentInk: Color(0xFFB7EBDE),
+          onAccent: Color(0xFF1C2824),
+          peach: Color(0xFF4A3428),
+          sky: Color(0xFF24343C),
+          butter: Color(0xFF3E3420),
+          danger: Color(0xFFE7B2AC),
           success: Color(0xFFA9D4BB),
           warning: Color(0xFFE4C48A),
           stepA: Color(0xFFE7B2A8),
@@ -172,33 +196,37 @@ ThemeData buildTheme(Brightness brightness) {
           popShadow: [],
         )
       : AppColors(
-          bg: const Color(0xFFF4F1EA),
+          bg: const Color(0xFFFFF6EC),
           surface: const Color(0xFFFFFFFF),
-          sunken: const Color(0xFFEBE6DC),
-          border: const Color(0xFFDDD6C8),
-          borderInput: const Color(0xFF6B6458),
+          sunken: const Color(0xFFFFF1E4),
+          border: const Color(0xFFF0E0D0),
+          borderInput: const Color(0xFFC9B5A2),
           text: ink,
-          textMuted: const Color(0xFF5C564C),
-          accent: const Color(0xFF2F5C55),
-          onAccent: const Color(0xFFFFFFFF),
-          danger: const Color(0xFF8C3330),
-          success: const Color(0xFF1F5C40),
-          warning: const Color(0xFF7A4E10),
-          stepA: const Color(0xFF8C4038),
-          stepB: const Color(0xFF2F5C73),
-          stepC: const Color(0xFF2E5A3E),
+          textMuted: const Color(0xFF8A7566),
+          accent: const Color(0xFF7ED9C6),
+          accentInk: const Color(0xFF2F8F7C),
+          onAccent: const Color(0xFF3E4A44),
+          peach: const Color(0xFFFFE6D2),
+          sky: const Color(0xFFE5F5FB),
+          butter: const Color(0xFFFFF4CC),
+          danger: const Color(0xFFD98980),
+          success: const Color(0xFF3E9B78),
+          warning: const Color(0xFFE0A15A),
+          stepA: const Color(0xFFE7B2A8),
+          stepB: const Color(0xFFA9D0E0),
+          stepC: const Color(0xFFB7D7B8),
           cardShadow: [
             BoxShadow(
-              color: ink.withValues(alpha: 0.06),
-              blurRadius: 2,
-              offset: const Offset(0, 1),
+              color: ink.withValues(alpha: 0.08),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
             ),
           ],
           popShadow: [
             BoxShadow(
               color: ink.withValues(alpha: 0.12),
               blurRadius: 24,
-              offset: const Offset(0, 8),
+              offset: const Offset(0, 10),
             ),
           ],
         );
@@ -231,8 +259,38 @@ ThemeData buildTheme(Brightness brightness) {
     colorScheme: scheme,
     scaffoldBackgroundColor: colors.bg,
     fontFamily: 'Source Sans 3',
-    splashFactory: NoSplash.splashFactory,
+    splashFactory: InkRipple.splashFactory,
+    splashColor: colors.accent.withValues(alpha: 0.22),
+    highlightColor: colors.accent.withValues(alpha: 0.12),
     extensions: [colors],
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: colors.surface,
+      indicatorColor: colors.accent,
+      height: 72,
+      elevation: 0,
+      labelTextStyle: WidgetStateProperty.resolveWith((states) {
+        final selected = states.contains(WidgetState.selected);
+        return style(
+          12,
+          16,
+          FontWeight.w600,
+          selected ? colors.accentInk : colors.textMuted,
+        );
+      }),
+      iconTheme: WidgetStateProperty.resolveWith((states) {
+        final selected = states.contains(WidgetState.selected);
+        return IconThemeData(
+          color: selected ? colors.accentInk : colors.textMuted,
+          size: 26,
+        );
+      }),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppSpace.rLg),
+      ),
+    ),
     appBarTheme: AppBarTheme(
       backgroundColor: colors.bg,
       foregroundColor: colors.text,

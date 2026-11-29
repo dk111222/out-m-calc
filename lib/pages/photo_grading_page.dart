@@ -1,0 +1,543 @@
+import 'dart:async';
+import 'dart:ui' as ui;
+
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../app/gemini_grading_service.dart';
+import '../app/providers.dart';
+import '../app/theme.dart';
+import '../domain/page_rectify.dart';
+import '../domain/training_record.dart';
+import '../ui/kit.dart';
+import '../ui/platform_prompt.dart';
+
+const _correctInk = Color(0xFF2C6B48);
+const _wrongInk = Color(0xFFA56A64);
+
+/// Camera, page crop, Gemini grading, then save into practice and mistakes.
+class PhotoGradingPage extends ConsumerStatefulWidget {
+  const PhotoGradingPage({super.key, required this.learnerId, this.grader});
+
+  final String learnerId;
+  final GeminiGradingService? grader;
+
+  @override
+  ConsumerState<PhotoGradingPage> createState() => _PhotoGradingPageState();
+}
+
+class _PhotoGradingPageState extends ConsumerState<PhotoGradingPage> {
+  final _picker = ImagePicker();
+  Uint8List? _photo;
+  Size? _photoSize;
+  List<GradedLine> _lines = const [];
+  Uint8List? _gradedJpeg;
+  var _busy = false;
+  var _saved = false;
+  int _elapsedMs = 0;
+
+  /// Document corners as fractions of the photo, TL TR BR BL.
+  final _corners = <Offset>[
+    const Offset(0.08, 0.08),
+    const Offset(0.92, 0.08),
+    const Offset(0.92, 0.92),
+    const Offset(0.08, 0.92),
+  ];
+
+  Future<void> _take() async {
+    try {
+      final shot = await _picker.pickImage(
+        source: ImageSource.camera,
+        imageQuality: 85,
+        maxWidth: 2000,
+      );
+      if (shot == null || !mounted) return;
+      final bytes = await shot.readAsBytes();
+      final size = await _imageSize(bytes);
+      if (!mounted) return;
+      setState(() {
+        _photo = bytes;
+        _photoSize = size;
+        _lines = const [];
+        _gradedJpeg = null;
+        _saved = false;
+        _corners
+          ..clear()
+          ..addAll(const [
+            Offset(0.08, 0.08),
+            Offset(0.92, 0.08),
+            Offset(0.92, 0.92),
+            Offset(0.08, 0.92),
+          ]);
+      });
+    } on PlatformException catch (error) {
+      final denied =
+          error.code.contains('denied') ||
+          error.code.contains('access') ||
+          error.code == 'camera_access_denied';
+      if (!mounted) return;
+      await _tell(
+        context,
+        denied
+            ? 'Camera access is off. Allow the camera for StepMath in Settings, then try the photo again.'
+            : 'The camera could not open. Try again.',
+      );
+    }
+  }
+
+  Future<void> _grade() async {
+    final photo = _photo;
+    final size = _photoSize;
+    if (photo == null || size == null || _busy) return;
+    setState(() => _busy = true);
+    final watch = Stopwatch()..start();
+    try {
+      final jpeg = await compute(
+        warpHomeworkPage,
+        PageWarp(photo, [
+          for (final corner in _corners) ...[
+            corner.dx * size.width,
+            corner.dy * size.height,
+          ],
+        ]),
+      );
+      final lines = await (widget.grader ?? GeminiGradingService()).grade(jpeg);
+      watch.stop();
+      if (!mounted) return;
+      setState(() {
+        _gradedJpeg = jpeg;
+        _lines = lines;
+        _elapsedMs = watch.elapsedMilliseconds;
+        _busy = false;
+        _saved = false;
+      });
+      if (lines.isEmpty) {
+        await _tell(
+          context,
+          'No problems were found on this page. Try a clearer photo.',
+        );
+      }
+    } on GeminiGradeException catch (error) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      await _tell(context, error.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      await _tell(context, photoGradeNetworkMessage);
+    }
+  }
+
+  Future<void> _save() async {
+    final usable = _lines.where((line) => line.isCorrect != null).toList();
+    if (usable.isEmpty || _saved) return;
+    final app = ref.read(appProvider);
+    if (app.activeLearnerId != widget.learnerId) {
+      await app.enterChild(widget.learnerId);
+    }
+    await app.keepTraining(
+      learnerId: widget.learnerId,
+      type: 'photo',
+      durationMs: _elapsedMs,
+      collectErrors: true,
+      questions: [
+        for (final line in usable)
+          TrainingQuestion(
+            question: line.originalQuestion,
+            userAnswer: line.studentAnswer,
+            rightAnswer: line.correctAnswer,
+            isCorrect: line.isCorrect!,
+          ),
+      ],
+    );
+    if (!mounted) return;
+    setState(() => _saved = true);
+    showPlatformMessage(
+      context,
+      'Saved. Missed problems are in the mistake book.',
+    );
+    context.go('/child');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = ref.watch(appProvider);
+    final photo = _gradedJpeg ?? _photo;
+    final usable = _lines.where((line) => line.isCorrect != null).length;
+    return PageFrame(
+      title: 'Photo grade',
+      scroll: false,
+      leading: IconButton(
+        tooltip: 'Back',
+        onPressed: () => context.go(app.childMode ? '/child' : '/adult'),
+        icon: const Icon(Icons.arrow_back),
+      ),
+      bottom: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        child: photo == null
+            ? AppButton(label: 'Take photo', onPressed: _busy ? null : _take)
+            : Row(
+                children: [
+                  Expanded(
+                    child: AppButton(
+                      label: _lines.isEmpty ? 'Grade this page' : 'Retake',
+                      secondary: _lines.isNotEmpty,
+                      busy: _busy,
+                      onPressed: _busy
+                          ? null
+                          : (_lines.isEmpty ? _grade : _take),
+                    ),
+                  ),
+                  if (_lines.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: AppButton(
+                        label: 'Save & Collect Errors',
+                        onPressed: usable == 0 || _saved ? null : _save,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+      ),
+      body: photo == null
+          ? const _EmptyGrade()
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _lines.isEmpty
+                      ? _CornerEditor(
+                          bytes: photo,
+                          imageSize: _photoSize ?? const Size(1, 1),
+                          corners: _corners,
+                          onMoved: (index, next) =>
+                              setState(() => _corners[index] = next),
+                        )
+                      : _ResultView(bytes: photo, lines: _lines),
+                ),
+                if (_busy)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 12),
+                    child: Column(
+                      children: [
+                        LinearProgressIndicator(),
+                        SizedBox(height: 8),
+                        Text('Grading this page…'),
+                      ],
+                    ),
+                  )
+                else if (_lines.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Drag the corners onto the paper, then grade the page.',
+                      style: TextStyle(height: 1.4),
+                    ),
+                  ),
+              ],
+            ),
+    );
+  }
+}
+
+class _EmptyGrade extends StatelessWidget {
+  const _EmptyGrade();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.photo_camera_outlined, size: 64, color: colors.accent),
+          const SizedBox(height: 12),
+          Text(
+            'Take a photo of a homework page.',
+            textAlign: TextAlign.center,
+            style: Theme.of(
+              context,
+            ).textTheme.bodyLarge?.copyWith(height: 1.45),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CornerEditor extends StatelessWidget {
+  const _CornerEditor({
+    required this.bytes,
+    required this.imageSize,
+    required this.corners,
+    required this.onMoved,
+  });
+
+  final Uint8List bytes;
+  final Size imageSize;
+  final List<Offset> corners;
+  final void Function(int index, Offset next) onMoved;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final frame = _fitted(constraints.biggest, imageSize);
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.memory(bytes, fit: BoxFit.contain),
+            CustomPaint(
+              painter: _CornerPainter(
+                corners: corners,
+                frame: frame,
+                color: colors.accent,
+              ),
+            ),
+            for (var i = 0; i < corners.length; i++)
+              Positioned(
+                left: frame.left + corners[i].dx * frame.width - 14,
+                top: frame.top + corners[i].dy * frame.height - 14,
+                child: GestureDetector(
+                  onPanUpdate: (details) {
+                    final next = Offset(
+                      ((corners[i].dx * frame.width + details.delta.dx) /
+                              frame.width)
+                          .clamp(0.0, 1.0),
+                      ((corners[i].dy * frame.height + details.delta.dy) /
+                              frame.height)
+                          .clamp(0.0, 1.0),
+                    );
+                    onMoved(i, next);
+                  },
+                  child: Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: colors.surface,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: colors.accent, width: 3),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _CornerPainter extends CustomPainter {
+  _CornerPainter({
+    required this.corners,
+    required this.frame,
+    required this.color,
+  });
+
+  final List<Offset> corners;
+  final Rect frame;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final points = [
+      for (final corner in corners)
+        Offset(
+          frame.left + corner.dx * frame.width,
+          frame.top + corner.dy * frame.height,
+        ),
+    ];
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    canvas.drawPath(Path()..addPolygon(points, true), paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _CornerPainter oldDelegate) => true;
+}
+
+Rect _fitted(Size canvas, Size image) {
+  final scaleX = canvas.width / image.width;
+  final scaleY = canvas.height / image.height;
+  final scale = scaleX < scaleY ? scaleX : scaleY;
+  final width = image.width * scale;
+  final height = image.height * scale;
+  return Rect.fromLTWH(
+    (canvas.width - width) / 2,
+    (canvas.height - height) / 2,
+    width,
+    height,
+  );
+}
+
+class _ResultView extends StatelessWidget {
+  const _ResultView({required this.bytes, required this.lines});
+
+  final Uint8List bytes;
+  final List<GradedLine> lines;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Column(
+      children: [
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppSpace.rMd),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Image.memory(bytes, fit: BoxFit.contain),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        for (final line in lines)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Icon(
+                              line.isCorrect == null
+                                  ? Icons.help_outline
+                                  : line.isCorrect!
+                                  ? Icons.check_rounded
+                                  : Icons.close_rounded,
+                              color: line.isCorrect == null
+                                  ? colors.textMuted
+                                  : line.isCorrect!
+                                  ? _correctInk
+                                  : _wrongInk,
+                              size: 28,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Expanded(
+          child: ListView.separated(
+            itemCount: lines.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 8),
+            itemBuilder: (context, index) {
+              final line = lines[index];
+              final mark = line.isCorrect == null
+                  ? 'Could not read'
+                  : line.isCorrect!
+                  ? 'Correct'
+                  : 'Not correct';
+              return DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: colors.border),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            line.isCorrect == null
+                                ? Icons.help_outline
+                                : line.isCorrect!
+                                ? Icons.check_rounded
+                                : Icons.close_rounded,
+                            color: line.isCorrect == null
+                                ? colors.textMuted
+                                : line.isCorrect!
+                                ? _correctInk
+                                : _wrongInk,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              line.originalQuestion,
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Answer: ${line.studentAnswer.isEmpty ? '—' : line.studentAnswer}',
+                      ),
+                      Text(
+                        'Correct: ${line.correctAnswer.isEmpty ? '—' : line.correctAnswer}',
+                      ),
+                      Text(
+                        mark,
+                        style: TextStyle(color: colors.textMuted, height: 1.4),
+                      ),
+                      if (line.note.isNotEmpty)
+                        Text(
+                          line.note,
+                          style: TextStyle(
+                            color: colors.textMuted,
+                            height: 1.4,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+Future<Size> _imageSize(Uint8List bytes) async {
+  final codec = await ui.instantiateImageCodec(bytes);
+  final frame = await codec.getNextFrame();
+  final size = Size(
+    frame.image.width.toDouble(),
+    frame.image.height.toDouble(),
+  );
+  frame.image.dispose();
+  return size;
+}
+
+Future<void> _tell(BuildContext context, String message) {
+  final cupertino =
+      Theme.of(context).platform == TargetPlatform.iOS ||
+      Theme.of(context).platform == TargetPlatform.macOS;
+  return showAdaptiveDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog.adaptive(
+      content: Text(message, style: const TextStyle(height: 1.45)),
+      actions: [
+        if (cupertino)
+          CupertinoDialogAction(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('OK'),
+          )
+        else
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('OK'),
+          ),
+      ],
+    ),
+  );
+}

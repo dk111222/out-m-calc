@@ -24,7 +24,6 @@ class TricksPage extends ConsumerStatefulWidget {
 }
 
 class _TricksPageState extends ConsumerState<TricksPage> {
-  bool _savedOnly = false;
   bool _loading = true;
   String? _error;
   Map<String, Mastery> _mastery = {};
@@ -73,13 +72,11 @@ class _TricksPageState extends ConsumerState<TricksPage> {
     });
     final app = ref.watch(appProvider);
     final learner = app.learnerById(widget.learnerId ?? app.activeLearnerId);
+    final grade = learner == null ? '' : canonicalGrade(learner.grade);
     final tricks = learner == null
         ? const <Trick>[]
         : app.catalog.tricks.where((trick) {
-            if (_savedOnly && !(learner.favorites.contains(trick.id))) {
-              return false;
-            }
-            return true;
+            return trick.ready && canonicalGrade(trick.grade) == grade;
           }).toList();
     final groups = [
       'addition',
@@ -89,8 +86,15 @@ class _TricksPageState extends ConsumerState<TricksPage> {
       'percent',
     ];
     final t = Copy.of(context);
+    final title = learner == null
+        ? t.pick('技巧', 'Tricks')
+        : t.pick(
+            '技巧 · ${t.grade(learner.grade)}',
+            'Tricks · ${t.grade(learner.grade)}',
+          );
     return PageFrame(
-      title: t.mathTricks,
+      title: title,
+      showTitle: true,
       banner: _error ?? app.banner,
       leading: IconButton(
         tooltip: t.back,
@@ -98,31 +102,10 @@ class _TricksPageState extends ConsumerState<TricksPage> {
         icon: const Icon(Icons.arrow_back),
       ),
       body: learner == null
-          ? Text(t.addLearnerFirst)
+          ? const SizedBox.shrink()
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  t.grade(learner.grade),
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                const SizedBox(height: AppSpace.s12),
-                Wrap(
-                  spacing: AppSpace.s8,
-                  children: [
-                    ChoiceChip(
-                      label: Text(t.all),
-                      selected: !_savedOnly,
-                      onSelected: (_) => setState(() => _savedOnly = false),
-                    ),
-                    ChoiceChip(
-                      label: Text(t.saved),
-                      selected: _savedOnly,
-                      onSelected: (_) => setState(() => _savedOnly = true),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpace.s16),
                 if (_loading)
                   const SkeletonBlock()
                 else if (tricks.isEmpty)
@@ -131,6 +114,7 @@ class _TricksPageState extends ConsumerState<TricksPage> {
                   for (final operation in groups)
                     _Group(
                       title: t.operation(operation),
+                      bar: _operationBar(operation, AppColors.of(context)),
                       tricks: tricks
                           .where((trick) => trick.operation == operation)
                           .toList(),
@@ -144,9 +128,20 @@ class _TricksPageState extends ConsumerState<TricksPage> {
   }
 }
 
+Color _operationBar(String operation, AppColors colors) {
+  return switch (operation) {
+    'addition' => colors.peach,
+    'subtraction' => colors.sky,
+    'multiplication' => colors.butter,
+    'division' => colors.accent,
+    _ => colors.sunken,
+  };
+}
+
 class _Group extends StatelessWidget {
   const _Group({
     required this.title,
+    required this.bar,
     required this.tricks,
     required this.learner,
     required this.mastery,
@@ -154,6 +149,7 @@ class _Group extends StatelessWidget {
   });
 
   final String title;
+  final Color bar;
   final List<Trick> tricks;
   final Learner learner;
   final Map<String, Mastery> mastery;
@@ -172,24 +168,64 @@ class _Group extends StatelessWidget {
     final later = tricks
         .where((trick) => _rank(trick.grade) > _rank(learner.grade))
         .toList();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(title, style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: AppSpace.s8),
-        for (final trick in current) _card(context, trick, locked: false),
-        for (final trick in earlier) _card(context, trick, locked: false),
-        if (later.isNotEmpty)
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            title: Text(Copy.of(context).laterGrades),
+    final colors = AppColors.of(context);
+    final rows = [
+      for (final trick in current) trick,
+      for (final trick in earlier) trick,
+    ];
+    final radius = BorderRadius.circular(AppSpace.rLg);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpace.s16),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          boxShadow: colors.cardShadow,
+        ),
+        child: Material(
+          color: colors.surface,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(borderRadius: radius),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final trick in later)
-                _card(context, trick, locked: childMode),
+              Container(
+                height: AppSpace.header,
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.s16),
+                decoration: BoxDecoration(
+                  color: bar,
+                  border: Border(bottom: BorderSide(color: colors.border)),
+                ),
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              for (var i = 0; i < rows.length; i++) ...[
+                if (i > 0)
+                  Divider(height: 1, thickness: 1, color: colors.border),
+                _card(context, rows[i], locked: false),
+              ],
+              if (later.isNotEmpty) ...[
+                if (rows.isNotEmpty)
+                  Divider(height: 1, thickness: 1, color: colors.border),
+                ExpansionTile(
+                  tilePadding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.s16,
+                  ),
+                  title: Text(Copy.of(context).laterGrades),
+                  children: [
+                    for (final trick in later)
+                      _card(context, trick, locked: childMode),
+                  ],
+                ),
+              ],
             ],
           ),
-        const SizedBox(height: AppSpace.s8),
-      ],
+        ),
+      ),
     );
   }
 
@@ -197,6 +233,7 @@ class _Group extends StatelessWidget {
     final t = Copy.of(context);
     final shown = localizeTrick(trick, t);
     return TrickCard(
+      embedded: true,
       title: shown.title,
       caption: locked
           ? t.laterGradeTrick
@@ -281,9 +318,9 @@ class _TrickDetailPageState extends ConsumerState<TrickDetailPage> {
     }
     final later = _rank(trick.grade) > _rank(learner.grade) && app.childMode;
     final saved = learner.favorites.contains(trick.id);
-    final colors = AppColors.of(context);
     return PageFrame(
       title: trick.title,
+      showTitle: true,
       banner: app.banner,
       leading: IconButton(
         tooltip: t.back,
@@ -300,11 +337,6 @@ class _TrickDetailPageState extends ConsumerState<TrickDetailPage> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            t.grade(trick.grade),
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const SizedBox(height: AppSpace.s12),
           if (_loading)
             const SkeletonBlock(height: 48)
           else
@@ -314,53 +346,7 @@ class _TrickDetailPageState extends ConsumerState<TrickDetailPage> {
               mastered: _mastered,
             ),
           const SizedBox(height: AppSpace.s16),
-          // Example first — kids scan the worked sample, then the short how-to.
-          _Diagram(trick: trick),
-          const SizedBox(height: AppSpace.s16),
-          _TipLine(label: t.useThisWhen, text: trick.appliesWhen),
-          const SizedBox(height: AppSpace.s8),
-          _TipLine(
-            label: t.notFor,
-            text: trick.notWhen,
-            muted: true,
-          ),
-          const SizedBox(height: AppSpace.s16),
-          Text(t.steps, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: AppSpace.s8),
-          for (final step in trick.steps)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpace.s8),
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: '${step.number}  ',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: colors.step(step.number),
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    TextSpan(
-                      text: step.title,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    TextSpan(
-                      text: '  ·  ${step.body}',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: colors.textMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          const SizedBox(height: AppSpace.s8),
-          Text(
-            '${t.trickRange} · ${trick.standardRange}',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
+          TrickLessonGuide(trick: trick),
           const SizedBox(height: AppSpace.s24),
           if (!trick.ready || later)
             Text(
@@ -385,45 +371,21 @@ class _TrickDetailPageState extends ConsumerState<TrickDetailPage> {
   }
 }
 
-class _TipLine extends StatelessWidget {
-  const _TipLine({
-    required this.label,
-    required this.text,
-    this.muted = false,
-  });
-
-  final String label;
-  final String text;
-  final bool muted;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final style = Theme.of(context).textTheme.bodyMedium?.copyWith(
-      color: muted ? colors.textMuted : null,
-    );
-    return Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(
-            text: '$label · ',
-            style: style?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          TextSpan(text: text, style: style),
-        ],
-      ),
-    );
-  }
-}
-
-class _Diagram extends StatelessWidget {
-  const _Diagram({required this.trick});
+class TrickLessonGuide extends StatelessWidget {
+  const TrickLessonGuide({super.key, required this.trick});
 
   final Trick trick;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final pictures = {
+      for (final note in trick.example.notes) note.step: note.text,
+    };
+    final equationStyle = Theme.of(context).textTheme.headlineSmall;
+    final pieces = trick.example.pieces.isEmpty
+        ? [ExamplePiece(trick.example.prompt, 0)]
+        : trick.example.pieces;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.surface,
@@ -433,39 +395,103 @@ class _Diagram extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(AppSpace.s16),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text.rich(
-              TextSpan(
+            Center(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  for (final piece in trick.example.pieces)
-                    TextSpan(
+                  for (final piece in pieces)
+                    MathText(
                       text: piece.text,
-                      style: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(color: colors.step(piece.step)),
+                      style: equationStyle?.copyWith(
+                        color: colors.step(piece.step),
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                 ],
               ),
             ),
-            for (final note in trick.example.notes)
-              Padding(
-                padding: const EdgeInsets.only(top: AppSpace.s8),
-                child: Row(
-                  children: [
-                    Icon(Icons.south, color: colors.step(note.step), size: 24),
-                    const SizedBox(width: AppSpace.s8),
-                    Expanded(
-                      child: Text(
-                        note.text,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: colors.step(note.step),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+            const SizedBox(height: AppSpace.s16),
+            for (final step in trick.steps)
+              _StepPicture(
+                number: step.number,
+                prompt: step.title,
+                picture: pictures[step.number],
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StepPicture extends StatelessWidget {
+  const _StepPicture({
+    required this.number,
+    required this.prompt,
+    required this.picture,
+  });
+
+  final int number;
+  final String prompt;
+  final String? picture;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final color = colors.step(number <= 0 ? 0 : ((number - 1) % 3) + 1);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpace.s12),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(AppSpace.rMd),
+          border: Border(left: BorderSide(color: color, width: 4)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpace.s12,
+            AppSpace.s12,
+            AppSpace.s12,
+            AppSpace.s12,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    'Step $number：',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: color,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.s8),
+                  Expanded(
+                    child: Text(
+                      prompt,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: color,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (picture != null && picture!.isNotEmpty) ...[
+                const SizedBox(height: AppSpace.s4),
+                MathText(
+                  text: picture!,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.headlineSmall?.copyWith(color: colors.text),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );
@@ -543,6 +569,7 @@ class PracticePage extends ConsumerWidget {
     final next = !finished && view.index + 1 < view.items.length
         ? view.items[view.index + 1].prompt
         : null;
+    final stepping = !finished && view.showingSteps;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) => _leave(context, ref, didPop),
@@ -566,8 +593,8 @@ class PracticePage extends ConsumerWidget {
             previousAnswer: finished ? null : view.previousAnswer,
             previousCorrect: finished ? null : view.previousCorrect,
             prompt: item.prompt,
-            value: finished ? '' : view.draft,
-            mark: finished ? null : view.mark,
+            value: finished || stepping ? '' : view.draft,
+            mark: finished || stepping ? null : view.mark,
             nextPrompt: next,
             keysEnabled: !finished && !view.locked,
             showAnswer: !finished,
@@ -575,6 +602,12 @@ class PracticePage extends ConsumerWidget {
             onReplace: practice.replaceDraft,
             onSubmit: practice.submit,
             detail: finished ? null : _PracticeDetail(view: view, item: item),
+            entry: stepping
+                ? _StepDraft(
+                    value: view.draft,
+                    mark: view.draft.isEmpty ? null : view.mark,
+                  )
+                : null,
           ),
         ),
       ),
@@ -636,10 +669,36 @@ class _PracticeDetail extends StatelessWidget {
               'Step ${step.number} of ${item.steps.length}',
             ),
           ),
-          Text(step.ask, style: Theme.of(context).textTheme.titleMedium),
+          MathText(
+            text: step.ask,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
         ],
         MarkLine(mark: view.mark),
       ],
+    );
+  }
+}
+
+class _StepDraft extends StatelessWidget {
+  const _StepDraft({required this.value, required this.mark});
+
+  final String value;
+  final String? mark;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpace.s8),
+      child: SizedBox(
+        height: 48,
+        width: double.infinity,
+        child: AnswerReadout(
+          value: value,
+          mark: mark,
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
+      ),
     );
   }
 }

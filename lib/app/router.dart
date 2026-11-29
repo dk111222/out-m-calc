@@ -3,7 +3,11 @@ import 'package:go_router/go_router.dart';
 import '../pages/extra_pages.dart';
 import '../pages/me_page.dart';
 import '../pages/sign_in_page.dart';
+import '../pages/error_collection_page.dart';
 import '../pages/scan_page.dart';
+import '../pages/subscription_page.dart';
+import '../pages/photo_grading_page.dart';
+import '../pages/training_record_page.dart';
 import '../pages/home_pages.dart';
 import '../pages/learn_pages.dart';
 import '../pages/speed_pages.dart';
@@ -62,6 +66,7 @@ GoRouter buildRouter(AppController app) {
           learnerId: state.uri.queryParameters['learner'],
         ),
       ),
+      GoRoute(path: '/report', pageBuilder: (_, _) => _tabs(index: 2)),
       GoRoute(
         path: '/report/:learnerId',
         pageBuilder: (_, state) =>
@@ -76,8 +81,21 @@ GoRouter buildRouter(AppController app) {
       GoRoute(path: '/speed/setup', builder: (_, _) => const SpeedSetupPage()),
       GoRoute(path: '/speed/run', builder: (_, _) => const SpeedRunPage()),
       GoRoute(path: '/speed/done', builder: (_, _) => const SpeedDonePage()),
-      GoRoute(path: '/review', builder: (_, _) => const ReviewPage()),
+      GoRoute(path: '/review', builder: (_, _) => const ErrorCollectionPage()),
       GoRoute(path: '/scan', builder: (_, _) => const ScanPage()),
+      GoRoute(path: '/subscribe', builder: (_, _) => const SubscriptionPage()),
+      GoRoute(
+        path: '/photo-grade/:learnerId',
+        builder: (_, state) => PhotoGradingPage(
+          learnerId: state.pathParameters['learnerId'] ?? '',
+        ),
+      ),
+      GoRoute(
+        path: '/training/:date',
+        builder: (_, state) => TrainingRecordDetailPage(
+          practiceDate: state.pathParameters['date'] ?? '',
+        ),
+      ),
       GoRoute(path: '/sign-in', builder: (_, _) => const SignInPage()),
       GoRoute(path: '/account', builder: (_, _) => const AccountSettingsPage()),
       GoRoute(

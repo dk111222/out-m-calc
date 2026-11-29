@@ -1,8 +1,79 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../app/theme.dart';
 import '../domain/core.dart';
 import '../l10n/copy.dart';
+
+/// Home card and the mistake book use this same portrait size.
+const double childPortraitSize = 72;
+
+/// Grade in a small peach chip. Half the name size, fully rounded.
+class ChildGradeChip extends StatelessWidget {
+  const ChildGradeChip({super.key, required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final nameStyle = Theme.of(context).textTheme.titleMedium;
+    final nameSize = nameStyle?.fontSize ?? 20;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.peach,
+        borderRadius: BorderRadius.circular(AppSpace.rPill),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: nameStyle?.copyWith(fontSize: nameSize / 2),
+        ),
+      ),
+    );
+  }
+}
+
+/// Name, then the grade chip. Shared by the home card and the mistake book.
+class ChildNameGrade extends StatelessWidget {
+  const ChildNameGrade({
+    super.key,
+    required this.name,
+    required this.gradeLabel,
+  });
+
+  final String name;
+  final String gradeLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final nameStyle = Theme.of(context).textTheme.titleMedium;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Flexible(
+          child: Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: nameStyle,
+          ),
+        ),
+        if (gradeLabel.isNotEmpty) ...[
+          Text(' · ', style: nameStyle),
+          Flexible(child: ChildGradeChip(label: gradeLabel)),
+        ],
+      ],
+    );
+  }
+}
 
 /// Illustrated kid + animal portraits for child profiles.
 /// Asset files live at `assets/avatars/<id>.jpg`.
@@ -58,35 +129,176 @@ class ChildAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final resolved =
-        learnerAvatarIds.contains(id) ? id : learnerAvatarIds.first;
+    final photo = photoAvatarPath(id);
+    final resolved = photo != null
+        ? id
+        : (learnerAvatarIds.contains(id) ? id : learnerAvatarIds.first);
     final radius = size * 0.22;
-    return SizedBox(
-      width: size,
-      height: size,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: _surfaceOf(context),
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(color: _borderOf(context), width: 1),
-          boxShadow: _shadowOf(context),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(radius > 1 ? radius - 0.5 : 0),
-          child: Image.asset(
-            avatarAssetPath(resolved),
-            width: size,
-            height: size,
-            fit: BoxFit.cover,
-            filterQuality: FilterQuality.medium,
-            gaplessPlayback: true,
-            errorBuilder: (context, error, stack) {
-              debugPrint('Avatar asset failed ($resolved): $error');
-              return _AvatarFallback(id: resolved, size: size);
-            },
+    final file = photo == null ? null : File(photo);
+    final hasPhoto = file != null && file.existsSync();
+    return Align(
+      alignment: Alignment.center,
+      widthFactor: 1,
+      heightFactor: 1,
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: _surfaceOf(context),
+            borderRadius: BorderRadius.circular(radius),
+            border: Border.all(color: _borderOf(context), width: 1),
+            boxShadow: _shadowOf(context),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(radius > 1 ? radius - 0.5 : 0),
+            child: hasPhoto
+                ? Image.file(
+                    file,
+                    fit: BoxFit.cover,
+                    alignment: Alignment.center,
+                    filterQuality: FilterQuality.medium,
+                    gaplessPlayback: true,
+                  )
+                : Image.asset(
+                    avatarAssetPath(
+                      photo == null ? resolved : learnerAvatarIds.first,
+                    ),
+                    fit: BoxFit.cover,
+                    alignment: Alignment.center,
+                    filterQuality: FilterQuality.medium,
+                    gaplessPlayback: true,
+                    errorBuilder: (context, error, stack) {
+                      debugPrint('Avatar asset failed ($resolved): $error');
+                      return _AvatarFallback(
+                        id: photo == null ? resolved : '',
+                        size: size,
+                      );
+                    },
+                  ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Returned when the sheet's camera button is chosen.
+const childAvatarCamera = '+camera';
+
+/// Returned when the sheet's album button is chosen.
+const childAvatarGallery = '+gallery';
+
+/// Every picture, with camera and album buttons along the bottom.
+Future<String?> showChildAvatarChoices(
+  BuildContext context, {
+  required String selected,
+}) {
+  return showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (context) {
+      final t = Copy.of(context);
+      return SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.86,
+          ),
+          child: Column(
+            children: [
+              Text(
+                t.chooseAvatar,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: AppSpace.s16),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: _AvatarGrid(ids: learnerAvatarIds, selected: selected),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () =>
+                            Navigator.pop(context, childAvatarCamera),
+                        icon: const Icon(Icons.photo_camera_outlined),
+                        label: Text(t.takePhoto),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpace.s12),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () =>
+                            Navigator.pop(context, childAvatarGallery),
+                        icon: const Icon(Icons.photo_library_outlined),
+                        label: Text(t.photoAlbum),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _AvatarGrid extends StatelessWidget {
+  const _AvatarGrid({required this.ids, required this.selected});
+
+  final List<String> ids;
+  final String selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent =
+        Theme.of(context).extension<AppColors>()?.accent ??
+        Theme.of(context).colorScheme.primary;
+    final border = _borderOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const columns = 4;
+        const gap = AppSpace.s12;
+        final chip = (constraints.maxWidth - gap * (columns - 1)) / columns;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final id in ids)
+              Semantics(
+                button: true,
+                selected: id == selected,
+                label: id,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => Navigator.pop(context, id),
+                  child: AnimatedContainer(
+                    duration: motionFast,
+                    width: chip,
+                    height: chip,
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: id == selected ? accent : border,
+                        width: id == selected ? 3 : 1.5,
+                      ),
+                    ),
+                    child: ChildAvatar(id: id, size: chip - 8),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

@@ -7,8 +7,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stepmath/app/session.dart';
+import 'package:stepmath/pages/error_collection_page.dart';
+import 'package:stepmath/pages/learn_pages.dart';
 import 'package:stepmath/pages/sign_in_page.dart';
 import 'package:stepmath/app/theme.dart';
+import 'package:stepmath/ui/add_child_guide.dart';
+import 'package:stepmath/ui/avatars.dart';
 import 'package:stepmath/ui/handwriting.dart';
 import 'package:stepmath/ui/kit.dart';
 import 'package:stepmath/data/hive_store.dart';
@@ -18,6 +22,9 @@ import 'package:stepmath/domain/core.dart';
 import 'package:stepmath/domain/digit_ink.dart';
 import 'package:stepmath/domain/engine.dart';
 import 'package:stepmath/domain/machines.dart';
+import 'package:stepmath/app/gemini_grading_service.dart';
+import 'package:stepmath/domain/error_question.dart';
+import 'package:stepmath/domain/training_record.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -59,9 +66,23 @@ void main() {
     expect(sameNumber('1/2', '0.5'), isTrue);
     expect(sameNumber('-1/2', '-0.5'), isTrue);
     expect(sameNumber('-3', '-3.0'), isTrue);
+    expect(sameNumber('3,5', '3,5'), isTrue);
+    expect(sameNumber('3/5', '3,5'), isTrue);
+    expect(sameNumber('0.6', '3,5'), isFalse);
+    expect(sameNumber('6,10', '3,5'), isFalse);
+    expect(sameNumber('1', '10,10'), isTrue);
+    expect(sameNumber('1', '2/2'), isTrue);
+    expect(sameNumber('10/10', '10,10'), isTrue);
     expect(legalDraft('1/2'), isTrue);
+    expect(legalDraft('3,5'), isTrue);
+    expect(legalDraft('3,'), isTrue);
+    expect(legalDraft('3,5,1'), isFalse);
     expect(legalDraft('-12.5'), isTrue);
     expect(legalDraft('1/2/3'), isFalse);
+    expect(applyKey('3', '/'), '3/');
+    expect(applyKey('3/', '5'), '3/5');
+    expect(applyKey('3/5', '/'), isNull);
+    expect(legalDraft('3/'), isTrue);
   });
 
   test('keypad rejects a second dot, a sign, and a ninth character', () {
@@ -328,7 +349,7 @@ void main() {
     expect(canonicalGrade('middle'), '3');
     expect(canonicalGrade('advanced'), '5');
     expect(speedDefault('K').limitMode, 'count');
-    expect(speedDefault('K').limitValue, 10);
+    expect(speedDefault('K').limitValue, 20);
     expect(speedDefault('1').digitMax, 2);
     expect(speedDefault('2').digitMin, 2);
     expect(speedDefault('3').digitMax, 1);
@@ -342,6 +363,292 @@ void main() {
       expect(items.map((item) => item.prompt).toSet().length, greaterThan(1));
       expect(isDailyPractice(config, grade), isTrue);
     }
+  });
+
+  test('kindergarten daily practice covers the early number skills', () {
+    final items = buildKindergartenDaily(Random(4));
+    expect(items, hasLength(20));
+    expect(items.where((item) => item.trickId == 'k-one-more'), hasLength(2));
+    expect(items.where((item) => item.trickId == 'k-one-less'), hasLength(1));
+    expect(items.where((item) => item.trickId == 'k-pairs-5'), hasLength(2));
+    expect(items.where((item) => item.trickId == 'k-pairs-10'), hasLength(1));
+    expect(
+      items.where((item) => item.trickId == 'speed:addition'),
+      hasLength(7),
+    );
+    expect(
+      items.where((item) => item.trickId == 'speed:subtraction'),
+      hasLength(7),
+    );
+    for (final item in items) {
+      expect(item.prompt.contains('×') || item.prompt.contains('÷'), isFalse);
+      expect(int.parse(item.finalAnswer), inInclusiveRange(0, 10));
+    }
+    final plain = RegExp(r'^(\d+) ([+−]) (\d+)$');
+    for (final item in items) {
+      final match = plain.firstMatch(item.prompt);
+      if (match == null) continue;
+      final a = int.parse(match.group(1)!);
+      final b = int.parse(match.group(3)!);
+      if (match.group(2) == '+') {
+        expect(a + b, lessThanOrEqualTo(10));
+      } else {
+        expect(b, lessThanOrEqualTo(a));
+      }
+    }
+  });
+
+  test('first grade daily practice stays inside the grade 1 facts', () {
+    final items = buildGradeOneDaily(Random(4));
+    expect(items, hasLength(20));
+    expect(
+      items.where((item) => item.trickId == 'speed:addition'),
+      hasLength(6),
+    );
+    expect(
+      items.where((item) => item.trickId == 'speed:subtraction'),
+      hasLength(5),
+    );
+    expect(items.where((item) => item.trickId == 'g1-doubles'), hasLength(2));
+    expect(
+      items.where((item) => item.trickId == 'g1-near-doubles'),
+      hasLength(2),
+    );
+    expect(items.where((item) => item.trickId == 'g1-pairs-20'), hasLength(2));
+    expect(items.where((item) => item.trickId == 'g1-ten-more'), hasLength(1));
+    expect(items.where((item) => item.trickId == 'g1-ten-less'), hasLength(1));
+    expect(items.where((item) => item.trickId == 'g1-add-tens'), hasLength(1));
+    for (final item in items) {
+      expect(item.prompt.contains('×') || item.prompt.contains('÷'), isFalse);
+      expect(int.parse(item.finalAnswer), inInclusiveRange(0, 100));
+    }
+  });
+
+  test('second grade daily practice stays inside the grade 2 facts', () {
+    final items = buildGradeTwoDaily(Random(4));
+    expect(items, hasLength(20));
+    expect(
+      items.where((item) => item.trickId == 'speed:addition'),
+      hasLength(8),
+    );
+    expect(
+      items.where((item) => item.trickId == 'speed:subtraction'),
+      hasLength(6),
+    );
+    expect(items.where((item) => item.trickId == 'g2-pairs-100'), hasLength(1));
+    expect(
+      items.where((item) => item.trickId == 'g2-hundred-more'),
+      hasLength(1),
+    );
+    expect(
+      items.where((item) => item.trickId == 'g2-hundred-less'),
+      hasLength(1),
+    );
+    expect(items.where((item) => item.trickId == 'g2-times-2'), hasLength(1));
+    expect(items.where((item) => item.trickId == 'g2-times-5'), hasLength(1));
+    expect(items.where((item) => item.trickId == 'g2-times-10'), hasLength(1));
+    for (final item in items) {
+      final answer = int.parse(item.finalAnswer);
+      expect(answer, inInclusiveRange(0, 1000));
+    }
+  });
+
+  test('third grade daily practice stays inside the grade 3 facts', () {
+    final items = buildGradeThreeDaily(Random(3));
+    expect(items, hasLength(20));
+    expect(
+      items.where((item) => item.trickId == 'speed:multiplication'),
+      hasLength(4),
+    );
+    expect(
+      items.where((item) => item.trickId == 'speed:division'),
+      hasLength(4),
+    );
+    expect(
+      items.where((item) => item.trickId == 'speed:addition'),
+      hasLength(2),
+    );
+    expect(
+      items.where((item) => item.trickId == 'speed:subtraction'),
+      hasLength(1),
+    );
+    expect(
+      items.where((item) => item.trickId == 'g3-times-tens'),
+      hasLength(2),
+    );
+    expect(
+      items.where((item) => item.trickId == 'g3-plus-hundreds'),
+      hasLength(2),
+    );
+    expect(
+      items.where((item) => item.trickId == 'g3-minus-hundreds'),
+      hasLength(2),
+    );
+    expect(items.where((item) => item.trickId == 'g3-round-10'), hasLength(2));
+    expect(items.where((item) => item.trickId == 'g3-round-100'), hasLength(1));
+    for (final item in items) {
+      final answer = int.parse(item.finalAnswer);
+      expect(answer, inInclusiveRange(0, 1000));
+      if (item.trickId == 'speed:multiplication') {
+        final match = RegExp(r'^([346789]) × ([2-9])$').firstMatch(item.prompt);
+        expect(match, isNotNull, reason: item.prompt);
+      }
+      if (item.trickId == 'speed:division') {
+        final match = RegExp(r'^(\d+) ÷ ([34678])$').firstMatch(item.prompt);
+        expect(match, isNotNull, reason: item.prompt);
+        final dividend = int.parse(match!.group(1)!);
+        final divisor = int.parse(match.group(2)!);
+        expect(dividend % divisor, 0);
+      }
+      if (item.trickId == 'g3-times-tens') {
+        expect(RegExp(r'^[2-9] × [2-9]0$').hasMatch(item.prompt), isTrue);
+      }
+    }
+    expect(spokenPrompt('round 47 to 10'), '把四十七四舍五入到整十');
+    expect(
+      spokenPrompt('round 260 to 100', language: 'en'),
+      'round two hundred sixty to the nearest hundred',
+    );
+  });
+
+  test('fourth grade daily practice stays inside the grade 4 facts', () {
+    final items = buildGradeFourDaily(Random(4));
+    expect(items, hasLength(20));
+    expect(
+      items.where((item) => item.trickId == 'speed:multiplication'),
+      hasLength(2),
+    );
+    expect(
+      items.where((item) => item.trickId == 'speed:division'),
+      hasLength(3),
+    );
+    expect(items.where((item) => item.trickId == 'g4-by-digit'), hasLength(2));
+    expect(
+      items.where((item) => item.trickId == 'g4-three-by-digit'),
+      hasLength(2),
+    );
+    expect(
+      items.where((item) => item.trickId == 'g4-two-by-two'),
+      hasLength(2),
+    );
+    expect(items.where((item) => item.trickId == 'g4-times-9'), hasLength(1));
+    expect(items.where((item) => item.trickId == 'g4-times-12'), hasLength(1));
+    expect(items.where((item) => item.trickId == 'g4-times-100'), hasLength(1));
+    expect(items.where((item) => item.trickId == 'g4-div-10'), hasLength(1));
+    expect(items.where((item) => item.trickId == 'g4-div-100'), hasLength(1));
+    expect(items.where((item) => item.trickId == 'g4-plus-1000'), hasLength(1));
+    expect(
+      items.where((item) => item.trickId == 'g4-minus-1000'),
+      hasLength(1),
+    );
+    expect(
+      items.where((item) => item.trickId == 'g4-round-1000'),
+      hasLength(1),
+    );
+    expect(
+      items.where((item) => item.trickId == 'g4-three-factors'),
+      hasLength(1),
+    );
+    for (final item in items) {
+      final answer = double.parse(item.finalAnswer);
+      expect(answer, inInclusiveRange(0, 10000));
+      if (item.trickId == 'speed:multiplication') {
+        expect(RegExp(r'^\d{2} × [2-9]$').hasMatch(item.prompt), isTrue);
+      }
+      if (item.trickId == 'speed:division') {
+        final match = RegExp(r'^(\d+) ÷ (\d+)$').firstMatch(item.prompt);
+        expect(match, isNotNull, reason: item.prompt);
+        final dividend = int.parse(match!.group(1)!);
+        final divisor = int.parse(match.group(2)!);
+        expect(divisor, inInclusiveRange(2, 12));
+        expect(dividend % divisor, 0);
+        expect(dividend ~/ divisor, inInclusiveRange(2, 12));
+      }
+      if (item.trickId == 'g4-div-10') {
+        expect(item.finalAnswer.contains('.'), isTrue);
+      }
+    }
+    expect(spokenPrompt('round 2460 to 1000'), '把二千四百六十四舍五入到整千');
+    expect(
+      spokenPrompt('round 3500 to 1000', language: 'en'),
+      'round three thousand five hundred to the nearest thousand',
+    );
+  });
+
+  test('fifth grade daily practice stays inside the grade 5 facts', () {
+    final items = buildGradeFiveDaily(Random(5));
+    expect(items, hasLength(20));
+    expect(
+      items.where((item) => item.trickId == 'g5-add-tenths'),
+      hasLength(2),
+    );
+    expect(
+      items.where((item) => item.trickId == 'g5-sub-tenths'),
+      hasLength(2),
+    );
+    expect(
+      items.where((item) => item.trickId == 'g5-tenths-times'),
+      hasLength(2),
+    );
+    expect(
+      items.where((item) => item.trickId == 'g5-decimal-times-10'),
+      hasLength(1),
+    );
+    expect(
+      items.where((item) => item.trickId == 'g5-decimal-times-100'),
+      hasLength(1),
+    );
+    expect(
+      items.where((item) => item.trickId == 'g5-decimal-div-10'),
+      hasLength(1),
+    );
+    expect(items.where((item) => item.trickId == 'g5-div-1000'), hasLength(1));
+    expect(items.where((item) => item.trickId == 'g5-half'), hasLength(1));
+    expect(
+      items.where((item) => item.trickId == 'g5-fraction-of'),
+      hasLength(1),
+    );
+    expect(
+      items.where((item) => item.trickId == 'g5-percent-50'),
+      hasLength(1),
+    );
+    expect(
+      items.where((item) => item.trickId == 'g5-percent-25'),
+      hasLength(1),
+    );
+    expect(
+      items.where((item) => item.trickId == 'g5-percent-10'),
+      hasLength(1),
+    );
+    expect(
+      items.where((item) => item.trickId == 'g5-percent-20'),
+      hasLength(1),
+    );
+    expect(
+      items.where((item) => item.trickId == 'g5-round-whole'),
+      hasLength(1),
+    );
+    expect(
+      items.where((item) => item.trickId == 'g5-round-tenth'),
+      hasLength(1),
+    );
+    expect(items.where((item) => item.trickId == 'g5-cube'), hasLength(1));
+    expect(items.where((item) => item.trickId == 'g5-times-50'), hasLength(1));
+    for (final item in items) {
+      final answer = double.parse(item.finalAnswer);
+      expect(answer, inInclusiveRange(0, 1000));
+      if (item.trickId == 'g5-div-1000') {
+        expect(item.prompt.endsWith('÷ 1000'), isTrue);
+      }
+      if (item.trickId == 'g5-fraction-of') {
+        expect(RegExp(r'^[234]/[45] × \d+$').hasMatch(item.prompt), isTrue);
+      }
+    }
+    expect(spokenPrompt('round 3.6 to 1'), '把三点六四舍五入到整数');
+    expect(
+      spokenPrompt('round 3.64 to 0.1', language: 'en'),
+      'round three point six four to the nearest tenth',
+    );
   });
 
   test('today\'s daily practice tally', () {
@@ -385,6 +692,19 @@ void main() {
         correctCount: 10,
         durationMs: 99999,
         createdAt: DateTime(2026, 11, 25, 9, 30).toUtc(),
+      ),
+      SpeedRound(
+        id: 'speed-twenty',
+        learnerId: 'learner',
+        operation: daily.operation,
+        digitMin: daily.digitMin,
+        digitMax: daily.digitMax,
+        limitMode: 'count',
+        limitValue: daily.limitValue,
+        correctCount: 20,
+        durationMs: 20000,
+        createdAt: today.toUtc(),
+        source: 'speed',
       ),
       SpeedRound(
         id: 'timed',
@@ -846,11 +1166,16 @@ void main() {
   test('catalog acceptance items agree with the engine', () async {
     final raw = await rootBundle.loadString('assets/tricks/catalog.json');
     final catalog = Catalog.parse(raw);
-    expect(catalog.tricks, hasLength(15));
+    expect(catalog.tricks, hasLength(91));
     expect(catalog.tricks.every((trick) => trick.ready), isTrue);
     expect(catalog.byId('g1-make-10')?.title, 'Make 10');
     expect(avatarIdFor('maple', 'child-a'), 'maple');
     expect(avatarIdFor('nope', 'child-a'), avatarIdFor(null, 'child-a'));
+    expect(
+      avatarIdFor('photo:/tmp/child.png', 'child-a'),
+      'photo:/tmp/child.png',
+    );
+    expect(isPhotoAvatar('photo:'), isFalse);
     expect(kidAvatarIds, hasLength(12));
     expect(animalAvatarIds, hasLength(12));
     expect(learnerAvatarIds, hasLength(24));
@@ -1022,20 +1347,23 @@ void main() {
       expect(app.settings.accountProvider, 'guest');
       expect(app.settings.accountName, '本地游客');
       final subject = app.settings.accountSubject;
+      expect(
+        await app.createLearner(name: '访客', grade: '1', guest: true),
+        isNull,
+      );
+      final childId = app.learners.single.id;
       await app.signOut();
       expect(app.settings.signedIn, isFalse);
       expect(await app.signInAsGuest(), isNull);
       expect(app.settings.accountSubject, subject);
+      expect(app.settings.accountProvider, 'guest');
+      expect(app.learners.single.id, childId);
       expect(
         await app.signInWithIdentity(
           provider: 'google',
           subject: 'someone-else',
         ),
         app.copy.accountAlreadyOnDevice,
-      );
-      expect(
-        await app.createLearner(name: '访客', grade: '1', guest: true),
-        isNull,
       );
       await app.enterChild(app.learners.single.id);
       expect(app.redirect('/sign-in'), isNull);
@@ -1047,7 +1375,7 @@ void main() {
     },
   );
 
-  test('a guest keeps one child and Google keeps three', () async {
+  test('a guest keeps three children and Google keeps three', () async {
     final directory = await Directory.systemTemp.createTemp('stepmath-cap');
     final store = HiveAppStore();
     await store.init(path: directory.path);
@@ -1057,9 +1385,11 @@ void main() {
     final guest = AppController(store: store, catalog: catalog);
     await guest.boot();
     expect(await guest.signInAsGuest(), isNull);
-    expect(await guest.createLearner(name: 'Ava', grade: '1'), isNull);
-    expect(await guest.createLearner(name: 'Ben', grade: '1'), isNotNull);
-    expect(guest.learners, hasLength(1));
+    for (final name in ['Ava', 'Ben', 'Cleo']) {
+      expect(await guest.createLearner(name: name, grade: '1'), isNull);
+    }
+    expect(await guest.createLearner(name: 'Dee', grade: '1'), isNotNull);
+    expect(guest.learners, hasLength(3));
     await store.close();
     await directory.delete(recursive: true);
 
@@ -1201,6 +1531,549 @@ void main() {
     expect(ttsLanguageTag('en', countryCode: 'US'), 'en-US');
   });
 
+  testWidgets('a trick lesson shows its name at the top', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: PageFrame(
+          title: '3 的乘法',
+          showTitle: true,
+          leading: IconButton(
+            onPressed: () {},
+            icon: const Icon(Icons.arrow_back),
+          ),
+          actions: [
+            IconButton(
+              onPressed: () {},
+              icon: const Icon(Icons.bookmark_border),
+            ),
+          ],
+          body: const Text('步骤'),
+        ),
+      ),
+    );
+    expect(find.text('3 的乘法'), findsOneWidget);
+  });
+
+  testWidgets('a fraction stands with the numerator over a bar', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: MathText(text: '1/2 + 3/5')),
+      ),
+    );
+    expect(find.text('1/2'), findsNothing);
+    expect(find.text('3/5'), findsNothing);
+    expect(find.text('1'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    final numerator = tester.getTopLeft(find.text('1')).dy;
+    final denominator = tester.getTopLeft(find.text('2')).dy;
+    expect(denominator, greaterThan(numerator));
+  });
+
+  testWidgets('fraction sums offer a bar key', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: Scaffold(
+          body: Keypad(fraction: true, onKey: (_) {}, onSubmit: () {}),
+        ),
+      ),
+    );
+    expect(find.text('—'), findsOneWidget);
+    expect(find.text('，'), findsNothing);
+    expect(find.text('.'), findsNothing);
+  });
+
+  testWidgets('the answer parentheses show the fraction', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: const Scaffold(body: AnswerReadout(value: '3/5')),
+      ),
+    );
+    expect(find.text('3/5'), findsNothing);
+    expect(find.text('('), findsOneWidget);
+    expect(find.text(')'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('5')).dy,
+      greaterThan(tester.getTopLeft(find.text('3')).dy),
+    );
+  });
+
+  testWidgets('a trick lesson shows steps as pictures', (tester) async {
+    const trick = Trick(
+      id: 'g1-make-10',
+      grade: '1',
+      operation: 'addition',
+      title: '凑十法',
+      appliesWhen: '两位数相加，和超过 10。',
+      notWhen: '和 ≤ 10。',
+      steps: [
+        LessonStep(1, '先到 10', '看还差几到 10。'),
+        LessonStep(2, '拆开', '从另一个数里拿走。'),
+        LessonStep(3, '加上剩余', '10 + 剩余。'),
+      ],
+      example: LessonExample(
+        '8 + 7',
+        [ExamplePiece('8', 1), ExamplePiece(' + ', 0), ExamplePiece('7', 2)],
+        [
+          ExampleNote(1, '8 还差 2'),
+          ExampleNote(2, '7 剩 5'),
+          ExampleNote(3, '10 + 5 = 15'),
+        ],
+      ),
+      shortRange: '第一个是 8/9',
+      standardRange: '2–9，和 > 10',
+      ready: true,
+      blockReason: null,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: const Scaffold(
+          body: SingleChildScrollView(child: TrickLessonGuide(trick: trick)),
+        ),
+      ),
+    );
+    expect(find.text('Step 1：'), findsOneWidget);
+    expect(find.text('先到 10'), findsOneWidget);
+    expect(find.text('8 还差 2'), findsOneWidget);
+    expect(find.text('10 + 5 = 15'), findsOneWidget);
+    expect(find.text('看还差几到 10。'), findsNothing);
+    expect(find.text('两位数相加，和超过 10。'), findsNothing);
+    expect(find.text('和 ≤ 10。'), findsNothing);
+    expect(
+      tester.getTopLeft(find.text('8 还差 2')).dy,
+      greaterThan(tester.getTopLeft(find.textContaining('先到 10')).dy),
+    );
+  });
+
+  testWidgets('avatar choices list every picture and a photo button', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    String? choice;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              return TextButton(
+                onPressed: () async {
+                  choice = await showChildAvatarChoices(
+                    context,
+                    selected: 'sunny',
+                  );
+                },
+                child: const Text('open'),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('选择头像'), findsOneWidget);
+    expect(find.text('动物'), findsNothing);
+    expect(find.text('孩子'), findsNothing);
+    expect(find.byType(ChildAvatar), findsNWidgets(learnerAvatarIds.length));
+    expect(find.text('拍照'), findsOneWidget);
+    expect(find.text('相册'), findsOneWidget);
+    await tester.tap(find.text('相册'));
+    await tester.pumpAndSettle();
+    expect(choice, childAvatarGallery);
+  });
+
+  test('empty child guide opens Me unless configured to add', () {
+    expect(addChildGuideLocation(), '/prefs');
+    expect(addChildGuideLocation(AddChildGuideDestination.add), '/learner/new');
+    for (final path in ['/child', '/tricks', '/report']) {
+      expect(
+        showAddChildGuide(
+          ready: true,
+          signedIn: true,
+          hasLearner: false,
+          path: path,
+        ),
+        isTrue,
+        reason: path,
+      );
+    }
+    for (final path in ['/prefs', '/account', '/review', '/tricks/make-10']) {
+      expect(
+        showAddChildGuide(
+          ready: true,
+          signedIn: true,
+          hasLearner: false,
+          path: path,
+        ),
+        isFalse,
+        reason: path,
+      );
+    }
+  });
+
+  testWidgets('add-child guide sits in the middle of the screen', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var taps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: Scaffold(
+          body: Stack(
+            children: [
+              const SizedBox.expand(),
+              Center(child: AddChildGuideBar(onTap: () => taps += 1)),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(find.text('请先添加孩子'), findsOneWidget);
+    final bar = tester.getRect(find.text('请先添加孩子'));
+    expect(bar.center.dx, closeTo(195, 12));
+    expect(bar.center.dy, closeTo(422, 24));
+    await tester.tap(find.text('请先添加孩子'));
+    expect(taps, 1);
+  });
+
+  testWidgets('mistake overview card puts the child above the counts', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: const Scaffold(
+          body: ErrorOverviewCard(
+            avatarId: 'sunny',
+            name: '小米',
+            gradeLabel: '一年级',
+            fixed: 4,
+            total: 20,
+            rate: 20,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('小米'), findsOneWidget);
+    expect(find.text('一年级'), findsOneWidget);
+    final nameStyle = tester.widget<Text>(find.text('小米')).style;
+    final gradeStyle = tester.widget<Text>(find.text('一年级')).style;
+    expect(gradeStyle?.fontSize, (nameStyle?.fontSize ?? 20) / 2);
+    final gradeBox = tester.widget<DecoratedBox>(
+      find
+          .ancestor(of: find.text('一年级'), matching: find.byType(DecoratedBox))
+          .first,
+    );
+    final gradeDecoration = gradeBox.decoration as BoxDecoration;
+    expect(gradeDecoration.color, const Color(0xFFFFE6D2));
+    expect(gradeDecoration.borderRadius, BorderRadius.circular(AppSpace.rPill));
+    expect(find.text('已订正/总数'), findsOneWidget);
+    expect(find.text('4/20'), findsOneWidget);
+    expect(find.text('20%'), findsOneWidget);
+    expect(find.text('订正率'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byType(ChildAvatar)).dy,
+      lessThan(tester.getTopLeft(find.text('小米')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('4/20')).dy,
+      lessThan(tester.getTopLeft(find.text('已订正/总数')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('20%')).dy,
+      lessThan(tester.getTopLeft(find.text('订正率')).dy),
+    );
+    final numberSize = tester.widget<Text>(find.text('4/20')).style?.fontSize;
+    final labelSize = tester.widget<Text>(find.text('已订正/总数')).style?.fontSize;
+    expect(numberSize, greaterThan(labelSize ?? 0));
+    expect(
+      (tester.getBottomLeft(find.text('已订正/总数')).dy -
+              tester.getBottomLeft(find.text('订正率')).dy)
+          .abs(),
+      lessThan(1),
+    );
+    expect(
+      (tester.getBottomLeft(find.text('4/20')).dy -
+              tester.getBottomLeft(find.text('20%')).dy)
+          .abs(),
+      lessThan(1),
+    );
+    expect(
+      tester.getCenter(find.text('4/20')).dx,
+      lessThan(tester.getCenter(find.text('20%')).dx),
+    );
+    final portrait = tester.getSize(find.byType(Image));
+    expect(portrait.width, childPortraitSize);
+    expect(portrait.height, childPortraitSize);
+  });
+
+  testWidgets('a stretched column cannot flatten a child portrait', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: const Scaffold(
+          body: SizedBox(
+            width: 320,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [ChildAvatar(id: 'sunny', size: 72)],
+            ),
+          ),
+        ),
+      ),
+    );
+    final portrait = tester.getSize(find.byType(Image));
+    expect(portrait.width, 72);
+    expect(portrait.height, 72);
+  });
+
+  testWidgets('a mistake day shows its count on the right', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: const Scaffold(body: ErrorDayHeader(label: '今天', count: 3)),
+      ),
+    );
+    expect(find.text('今天'), findsOneWidget);
+    expect(find.text('3 题'), findsOneWidget);
+    expect(
+      tester.getTopRight(find.text('3 题')).dx,
+      greaterThan(tester.getTopRight(find.text('今天')).dx),
+    );
+  });
+
+  testWidgets('a mistake card shows the wrong entry and its status', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: const Scaffold(
+          body: ErrorMissCard(
+            question: '3 × 2',
+            wrong: '7',
+            correct: '6',
+            fixed: false,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('错题原题：'), findsOneWidget);
+    expect(find.text('3 × 2 = 7'), findsOneWidget);
+    expect(find.text('待订正'), findsOneWidget);
+    expect(find.text('正确值：'), findsOneWidget);
+    expect(find.text('6'), findsOneWidget);
+    expect(find.textContaining('来源'), findsNothing);
+    expect(find.textContaining('计算技巧'), findsNothing);
+    expect(
+      tester.getTopRight(find.text('待订正')).dx,
+      greaterThan(tester.getTopRight(find.text('错题原题：')).dx),
+    );
+    expect(
+      tester.getTopLeft(find.text('正确值：')).dy,
+      greaterThan(tester.getTopLeft(find.text('错题原题：')).dy),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: const Scaffold(
+          body: ErrorMissCard(
+            question: '3 × 2',
+            wrong: '7',
+            correct: '6',
+            fixed: true,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('已订正'), findsOneWidget);
+    expect(find.text('待订正'), findsNothing);
+  });
+
+  testWidgets('a finished question keeps its original stem', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: Scaffold(
+          body: DrillBoard(
+            title: '每日一练',
+            onBack: () {},
+            prompt: '4 + 1',
+            value: '',
+            showAnswer: true,
+            previousPrompt: '3 + ? = 5',
+            previousAnswer: '2',
+            previousCorrect: true,
+            nextPrompt: '6 + 1',
+            status: const Text('4/20'),
+            onKey: (_) {},
+            onSubmit: () {},
+          ),
+        ),
+      ),
+    );
+    expect(find.text('3 + 2 = 5'), findsOneWidget);
+    expect(find.text('3 + ? = 5'), findsNothing);
+    expect(find.textContaining('52'), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Icon &&
+            widget.icon == Icons.check &&
+            widget.color == const Color(0xFF3E9B78),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('6 + 1 = ( )'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('4/20')).dy,
+      lessThan(tester.getTopLeft(find.text('3 + 2 = 5')).dy),
+    );
+  });
+
+  testWidgets('question slots stay put when a neighbor is missing', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    Future<double> currentTop({String? previous, String? next}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(Brightness.light),
+          home: Scaffold(
+            body: DrillBoard(
+              title: '凑十法',
+              onBack: () {},
+              prompt: '8 + 7',
+              value: '15',
+              showAnswer: true,
+              previousPrompt: previous,
+              previousAnswer: previous == null ? null : '12',
+              previousCorrect: previous == null ? null : true,
+              nextPrompt: next,
+              onKey: (_) {},
+              onSubmit: () {},
+            ),
+          ),
+        ),
+      );
+      return tester.getTopLeft(find.text('8 + 7')).dy;
+    }
+
+    final alone = await currentTop();
+    final withNeighbors = await currentTop(previous: '6 + 6', next: '9 + 2');
+    expect(withNeighbors, alone);
+    final paren = tester.getRect(find.text(')'));
+    expect(paren.width, greaterThan(4));
+    expect(paren.right, lessThanOrEqualTo(390));
+  });
+
+  testWidgets('a trick step is typed under the breakdown', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: Scaffold(
+          body: DrillBoard(
+            title: '凑十法',
+            onBack: () {},
+            prompt: '8 + 7',
+            value: '',
+            showAnswer: true,
+            onKey: (_) {},
+            onSubmit: () {},
+            detail: const Text('8 还差多少凑成 10？'),
+            entry: const SizedBox(
+              height: 48,
+              child: AnswerReadout(value: '16'),
+            ),
+          ),
+        ),
+      ),
+    );
+    final equation = tester.widget<EquationLine>(find.byType(EquationLine));
+    expect(equation.showAnswer, isTrue);
+    expect(equation.value, isEmpty);
+    expect(find.text('='), findsOneWidget);
+    expect(find.text('('), findsWidgets);
+    expect(find.text('8 还差多少凑成 10？'), findsOneWidget);
+    final promptBox = tester.getRect(find.text('8 还差多少凑成 10？'));
+    expect(promptBox.height, greaterThan(8));
+    expect(promptBox.top, greaterThan(0));
+    expect(promptBox.bottom, lessThan(640));
+    expect(find.text('16'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('16')).dy,
+      greaterThan(tester.getTopLeft(find.text('8 还差多少凑成 10？')).dy),
+    );
+  });
+
+  test('speed card names the grade and shows its examples', () {
+    expect(speedPracticeDetail(speedDefault('K'), 'K'), '10 以内的加法和减法');
+    expect(speedPracticeDetail(speedDefault('1'), '1'), '20 以内的加法和减法');
+    expect(speedPracticeDetail(speedDefault('2'), '2'), '100 以内的两位数加法和减法');
+    expect(speedPracticeDetail(speedDefault('3'), '3'), '100 以内的乘法口诀和除法');
+    expect(speedPracticeDetail(speedDefault('4'), '4'), '两位数乘一位数，以及两位数以内的除法');
+    expect(
+      speedPracticeDetail(speedDefault('5'), '5'),
+      '10%、5%、1%，一位小数，分母是 2、5、10 的分数',
+    );
+    expect(
+      speedPracticeDetail(speedDefault('5'), '5', language: 'en'),
+      contains('10%, 5%, and 1%'),
+    );
+
+    final kindergarten = speedExamplePrompts(speedDefault('K'), 'K');
+    expect(kindergarten, hasLength(3));
+    for (final prompt in kindergarten) {
+      final match = RegExp(r'^(\d+) ([+−]) (\d+)$').firstMatch(prompt);
+      expect(match, isNotNull, reason: prompt);
+      final left = int.parse(match!.group(1)!);
+      final right = int.parse(match.group(3)!);
+      expect(left, lessThanOrEqualTo(10));
+      expect(right, lessThanOrEqualTo(10));
+      if (match.group(2) == '+') {
+        expect(left + right, lessThanOrEqualTo(10));
+      } else {
+        expect(left, greaterThanOrEqualTo(right));
+      }
+    }
+
+    final facts = speedExamplePrompts(speedDefault('3'), '3');
+    expect(facts, hasLength(3));
+    expect(
+      facts.every((prompt) => prompt.contains('×') || prompt.contains('÷')),
+      isTrue,
+    );
+
+    final later = speedExamplePrompts(speedDefault('5'), '5');
+    expect(later, hasLength(3));
+    expect(
+      later.every(
+        (prompt) =>
+            prompt.contains('%') ||
+            prompt.contains('.') ||
+            prompt.contains('/'),
+      ),
+      isTrue,
+    );
+  });
+
   test('each grade stays inside its operations', () {
     final kindergarten = speedDefault('K');
     for (var i = 0; i < 20; i++) {
@@ -1236,5 +2109,204 @@ void main() {
       expect(['percent', 'decimal', 'fraction'], contains(op));
     }
     expect(spokenPrompt('1/2 + 3/10'), '二分之一加十分之三');
+    final fractions = speedDefault('5').copyWith(operation: 'fraction');
+    for (var i = 0; i < 20; i++) {
+      final problem = nextSpeedProblem(fractions, '5', Random(i));
+      final match = RegExp(
+        r'^(\d+)/(\d+) ([+−]) (\d+)/(\d+)$',
+      ).firstMatch(problem.prompt);
+      expect(match, isNotNull);
+      final left = int.parse(match!.group(1)!);
+      final denominator = int.parse(match.group(2)!);
+      final right = int.parse(match.group(4)!);
+      expect(match.group(5), '$denominator');
+      final numer = match.group(3) == '+' ? left + right : left - right;
+      final answer = numer % denominator == 0
+          ? '${numer ~/ denominator}'
+          : '$numer,$denominator';
+      expect(problem.finalAnswer, answer);
+      if (answer == '1') expect(sameNumber('1', problem.finalAnswer), isTrue);
+      expect(fractionResult(problem.prompt), isTrue);
+    }
+  });
+
+  test('training log keeps thirty days and groups newest first', () {
+    final now = DateTime.utc(2026, 11, 28, 8);
+    TrainingPractice row(int daysAgo, String id) {
+      return TrainingPractice(
+        id: id,
+        learnerId: 'child',
+        type: 'daily',
+        questionCount: 2,
+        correctCount: 1,
+        durationMs: 65000,
+        finishedAt: now.subtract(Duration(days: daysAgo, hours: 1)),
+        questionItems: const [
+          TrainingQuestion(
+            question: '1+1',
+            userAnswer: '2',
+            rightAnswer: '2',
+            isCorrect: true,
+          ),
+        ],
+      );
+    }
+
+    expect(
+      trainingIsRecent(now.subtract(const Duration(days: 29)), now),
+      isTrue,
+    );
+    expect(
+      trainingIsRecent(now.subtract(const Duration(days: 30, hours: 1)), now),
+      isFalse,
+    );
+
+    final days = groupTrainingDays(
+      childId: 'child',
+      childName: '小米',
+      childAvatar: 'a',
+      practices: [row(31, 'old'), row(0, 'today'), row(1, 'yesterday')],
+      now: now,
+    );
+    expect(days.map((day) => day.practiceDate).toList(), [
+      formatYmd(now.toLocal()),
+      formatYmd(now.subtract(const Duration(days: 1)).toLocal()),
+    ]);
+    expect(days.first.childName, '小米');
+    expect(days.first.practiceList.single.id, 'today');
+    expect(days.first.accuracy, 50);
+  });
+
+  test('a week report ignores a practice from twenty days ago', () {
+    final today = DateTime(2026, 11, 28, 12);
+    Attempt attempt(int daysAgo) {
+      return Attempt(
+        id: 'a$daysAgo',
+        learnerId: 'child',
+        trickId: 'trick',
+        prompt: '1 + 1',
+        userAnswer: '2',
+        correctAnswer: '2',
+        correct: true,
+        failedStep: null,
+        mode: 'final',
+        createdAt: today.subtract(Duration(days: daysAgo)),
+      );
+    }
+
+    final attempts = [attempt(2), attempt(20)];
+    final week = buildWeeklyReport(
+      today: formatYmd(today),
+      attempts: attempts,
+      rounds: const [],
+      mastery: const [],
+    );
+    final month = buildWeeklyReport(
+      today: formatYmd(today),
+      attempts: attempts,
+      rounds: const [],
+      mastery: const [],
+      spanDays: 30,
+    );
+    expect(week.problems, 1);
+    expect(month.problems, 2);
+    expect(
+      withinRecentDays(today.subtract(const Duration(days: 30)), today),
+      isTrue,
+    );
+    expect(
+      withinRecentDays(today.subtract(const Duration(days: 31)), today),
+      isFalse,
+    );
+  });
+
+  test('mistake filter keeps a week or a month', () {
+    final now = DateTime.utc(2026, 11, 28);
+    expect(
+      errorInRange(now.subtract(const Duration(days: 6)), now, ErrorRange.week),
+      isTrue,
+    );
+    expect(
+      errorInRange(now.subtract(const Duration(days: 8)), now, ErrorRange.week),
+      isFalse,
+    );
+    expect(
+      errorInRange(
+        now.subtract(const Duration(days: 20)),
+        now,
+        ErrorRange.month,
+      ),
+      isTrue,
+    );
+    expect(
+      errorInRange(
+        now.subtract(const Duration(days: 40)),
+        now,
+        ErrorRange.month,
+      ),
+      isFalse,
+    );
+    expect(errorMatchesStatus(false, ErrorStatus.open), isTrue);
+    expect(errorMatchesStatus(true, ErrorStatus.open), isFalse);
+    expect(errorMatchesStatus(true, ErrorStatus.corrected), isTrue);
+    expect(errorMatchesStatus(false, ErrorStatus.all), isTrue);
+  });
+
+  testWidgets('mistake filter offers status and time', (tester) async {
+    ({ErrorRange range, ErrorStatus status})? picked;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                picked = await showErrorFilterDialog(
+                  context: context,
+                  range: ErrorRange.week,
+                  status: ErrorStatus.all,
+                );
+              },
+              child: const Text('open-filter'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open-filter'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DropdownButton<String>), findsNothing);
+    expect(find.text('错题状态'), findsOneWidget);
+    expect(find.text('待订正'), findsOneWidget);
+    expect(find.text('已订正'), findsOneWidget);
+    expect(find.text('时间'), findsOneWidget);
+    expect(find.text('最近7天'), findsOneWidget);
+    expect(find.text('最近30天'), findsOneWidget);
+    expect(find.text('全部'), findsOneWidget);
+    await tester.tap(find.text('待订正'));
+    await tester.pump();
+    await tester.tap(find.text('最近30天'));
+    await tester.pump();
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    expect(picked?.status, ErrorStatus.open);
+    expect(picked?.range, ErrorRange.month);
+  });
+
+  test('Gemini grade JSON keeps unknown answers out of true and false', () {
+    const raw = '''
+```json
+{"items":[
+  {"originalQuestion":"8+7","studentAnswer":"15","correctAnswer":"15","isCorrect":true,"note":""},
+  {"originalQuestion":"6x4","studentAnswer":"22","correctAnswer":"24","isCorrect":false,"note":""},
+  {"originalQuestion":"9+8","studentAnswer":"","correctAnswer":"17","isCorrect":"unknown","note":"crossed out"}
+]}
+```
+''';
+    final lines = parseGeminiGrade(raw);
+    expect(lines, hasLength(3));
+    expect(lines[0].isCorrect, isTrue);
+    expect(lines[1].correctAnswer, '24');
+    expect(lines[2].isCorrect, isNull);
   });
 }

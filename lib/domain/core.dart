@@ -145,28 +145,53 @@ String formatNum(num value) {
 
 double? _parseAmount(String raw) {
   final text = raw.trim();
-  final fraction = RegExp(r'^(-?)(\d+)/(\d+)$').firstMatch(text);
-  if (fraction != null) {
-    final denominator = int.parse(fraction.group(3)!);
-    if (denominator == 0) return null;
-    final value = int.parse(fraction.group(2)!) / denominator;
-    return fraction.group(1) == '-' ? -value : value;
-  }
+  final pair = _fractionPair(text);
+  if (pair != null) return pair.$1 / pair.$2;
   return double.tryParse(text);
 }
 
+/// Numerator and denominator written as `3,5` or `3/5`.
+(int, int)? _fractionPair(String raw) {
+  final match = RegExp(r'^(-?)(\d+)[,/](\d+)$').firstMatch(raw.trim());
+  if (match == null) return null;
+  final denominator = int.parse(match.group(3)!);
+  if (denominator == 0) return null;
+  final numerator = int.parse(match.group(2)!);
+  return (match.group(1) == '-' ? -numerator : numerator, denominator);
+}
+
 bool sameNumber(String user, String expected) {
+  final wanted = _fractionPair(expected);
+  if (wanted != null) {
+    final given = _fractionPair(user);
+    if (given != null && given.$1 == wanted.$1 && given.$2 == wanted.$2) {
+      return true;
+    }
+    if (wanted.$1 % wanted.$2 == 0) {
+      final whole = wanted.$1 / wanted.$2;
+      final left = _parseAmount(user);
+      return left != null && (left - whole).abs() < 0.001;
+    }
+    return false;
+  }
   final left = _parseAmount(user);
   final right = _parseAmount(expected);
   if (left == null || right == null) return false;
   return (left - right).abs() < 0.001;
 }
 
+/// A same-denominator fraction sum or difference, answered as numerator, denominator.
+bool fractionResult(String prompt) {
+  return RegExp(r'^\d+/\d+\s[+−]\s\d+/\d+$').hasMatch(prompt.trim());
+}
+
 /// At most 8 characters: digits, one decimal, or one fraction, with an optional minus.
 bool legalDraft(String value) {
   if (value.length > 8) return false;
   if (RegExp(r'^-?\d*\.?\d*$').hasMatch(value)) return true;
-  return RegExp(r'^-?\d+/\d+$').hasMatch(value);
+  if (RegExp(r'^-?\d+/\d+$').hasMatch(value)) return true;
+  if (RegExp(r'^\d+/\d*$').hasMatch(value)) return true;
+  return RegExp(r'^\d+,\d*$').hasMatch(value);
 }
 
 /// Reads one recognition candidate as a numeric draft.
@@ -211,7 +236,6 @@ String readHandAnswer(String raw) {
     'l': '1',
     'I': '1',
     '|': '1',
-    ',': '.',
     '·': '.',
     '。': '.',
   };
@@ -233,6 +257,14 @@ String readHandAnswer(String raw) {
       buffer.write('/');
       continue;
     }
+    if (mapped == ',' || mapped == '，') {
+      if (slashed || dotted || buffer.isEmpty || buffer.toString() == '-') {
+        return '';
+      }
+      slashed = true;
+      buffer.write(',');
+      continue;
+    }
     if (mapped == '.') {
       if (dotted || slashed) return '';
       dotted = true;
@@ -250,7 +282,8 @@ String readHandAnswer(String raw) {
       text == '-.' ||
       text == '0.' ||
       text == '-0.' ||
-      text.endsWith('/')) {
+      text.endsWith('/') ||
+      text.endsWith(',')) {
     return '';
   }
   return text;
@@ -274,9 +307,22 @@ String? applyKey(String current, String key) {
   }
   if (current.length >= 8) return null;
   if (key == '.') {
-    if (current.contains('.')) return null;
+    if (current.contains('.') ||
+        current.contains(',') ||
+        current.contains('/')) {
+      return null;
+    }
     if (current.isEmpty) return '0.';
     return '$current.';
+  }
+  if (key == '/' || key == ',') {
+    if (current.contains(',') ||
+        current.contains('.') ||
+        current.contains('/')) {
+      return null;
+    }
+    if (!RegExp(r'^\d+$').hasMatch(current)) return null;
+    return '$current$key';
   }
   if (key.length != 1 || key.codeUnitAt(0) < 48 || key.codeUnitAt(0) > 57) {
     return null;
@@ -499,7 +545,7 @@ class SpeedConfig {
       digitMin: json['digitMin'] as int? ?? 1,
       digitMax: json['digitMax'] as int? ?? 1,
       limitMode: json['limitMode'] as String? ?? 'count',
-      limitValue: json['limitValue'] as int? ?? 10,
+      limitValue: json['limitValue'] as int? ?? 20,
     );
   }
 }
@@ -512,7 +558,7 @@ SpeedConfig speedDefault(String grade) {
         digitMin: 1,
         digitMax: 1,
         limitMode: 'count',
-        limitValue: 10,
+        limitValue: 20,
       );
     case '2':
       return const SpeedConfig(
@@ -520,7 +566,7 @@ SpeedConfig speedDefault(String grade) {
         digitMin: 2,
         digitMax: 2,
         limitMode: 'count',
-        limitValue: 10,
+        limitValue: 20,
       );
     case '3':
       return const SpeedConfig(
@@ -528,7 +574,7 @@ SpeedConfig speedDefault(String grade) {
         digitMin: 1,
         digitMax: 1,
         limitMode: 'count',
-        limitValue: 10,
+        limitValue: 20,
       );
     case '4':
       return const SpeedConfig(
@@ -536,7 +582,7 @@ SpeedConfig speedDefault(String grade) {
         digitMin: 2,
         digitMax: 2,
         limitMode: 'count',
-        limitValue: 10,
+        limitValue: 20,
       );
     case '5':
       return const SpeedConfig(
@@ -544,7 +590,7 @@ SpeedConfig speedDefault(String grade) {
         digitMin: 1,
         digitMax: 1,
         limitMode: 'count',
-        limitValue: 10,
+        limitValue: 20,
       );
     default:
       return const SpeedConfig(
@@ -552,7 +598,7 @@ SpeedConfig speedDefault(String grade) {
         digitMin: 1,
         digitMax: 2,
         limitMode: 'count',
-        limitValue: 10,
+        limitValue: 20,
       );
   }
 }
@@ -580,6 +626,23 @@ bool isDailyPractice(SpeedConfig config, String grade) {
       config.digitMax == daily.digitMax &&
       config.limitMode == daily.limitMode &&
       config.limitValue == daily.limitValue;
+}
+
+/// Finished rounds saved before a source was stored still match by config.
+/// A speed round of 20 is not a daily round.
+bool countsAsDailyRound(SpeedRound round, String grade) {
+  if (round.source == 'daily') return true;
+  if (round.source.isNotEmpty) return false;
+  return isDailyPractice(
+    SpeedConfig(
+      operation: round.operation,
+      digitMin: round.digitMin,
+      digitMax: round.digitMax,
+      limitMode: round.limitMode,
+      limitValue: round.limitValue,
+    ),
+    grade,
+  );
 }
 
 /// Today's daily-practice totals. [accuracyLabel] is `—` when nothing was answered.
@@ -626,14 +689,7 @@ DailyPracticeTally tallyDailyPractice({
   for (final round in rounds) {
     if (formatYmd(round.createdAt.toLocal()) != today) continue;
     if (round.limitMode != 'count') continue;
-    final config = SpeedConfig(
-      operation: round.operation,
-      digitMin: round.digitMin,
-      digitMax: round.digitMax,
-      limitMode: round.limitMode,
-      limitValue: round.limitValue,
-    );
-    if (!isDailyPractice(config, grade)) continue;
+    if (!countsAsDailyRound(round, grade)) continue;
     answered += round.limitValue;
     correct += round.correctCount;
     durationMs += round.durationMs;
@@ -668,14 +724,7 @@ int bestDailyStars({
   for (final round in rounds) {
     if (formatYmd(round.createdAt.toLocal()) != today) continue;
     if (round.limitMode != 'count') continue;
-    final config = SpeedConfig(
-      operation: round.operation,
-      digitMin: round.digitMin,
-      digitMax: round.digitMax,
-      limitMode: round.limitMode,
-      limitValue: round.limitValue,
-    );
-    if (!isDailyPractice(config, grade)) continue;
+    if (!countsAsDailyRound(round, grade)) continue;
     final stars = dailyRoundStars(
       correct: round.correctCount,
       asked: round.limitValue,
@@ -704,7 +753,9 @@ DailyPracticeTally? openDailyPractice(
     final rawConfig = json['config'];
     if (rawConfig is! Map) return null;
     final config = SpeedConfig.fromJson(Map<String, dynamic>.from(rawConfig));
-    if (!isDailyPractice(config, grade)) return null;
+    final type = json['recordType'] as String? ?? '';
+    if (type.isNotEmpty && type != 'daily') return null;
+    if (type != 'daily' && !isDailyPractice(config, grade)) return null;
     return DailyPracticeTally(
       answered: _jsonInt(json['answered']),
       correct: _jsonInt(json['correct']),
@@ -854,13 +905,27 @@ class WeeklyReport {
   double get accuracy => problems == 0 ? 0 : correct / problems;
 }
 
+/// How long a training record or a mistake stays on this device.
+const keptRecordDays = 30;
+
+/// True when [time] is still inside the last [days], counting from [now].
+bool withinRecentDays(
+  DateTime time,
+  DateTime now, [
+  int days = keptRecordDays,
+]) {
+  final cutoff = now.toUtc().subtract(Duration(days: days));
+  return !time.toUtc().isBefore(cutoff);
+}
+
 WeeklyReport buildWeeklyReport({
   required String today,
   required List<Attempt> attempts,
   required List<SpeedRound> rounds,
   required List<Mastery> mastery,
+  int spanDays = 7,
 }) {
-  final start = addDays(today, -6);
+  final start = addDays(today, 1 - spanDays);
   bool inside(DateTime created) {
     final day = formatYmd(created.toLocal());
     return day.compareTo(start) >= 0 && day.compareTo(today) <= 0;
@@ -1057,7 +1122,24 @@ const animalAvatarIds = [
 /// All selectable child profile pictures.
 const learnerAvatarIds = [...kidAvatarIds, ...animalAvatarIds];
 
+/// A photo saved on this device. The rest of the id is the file path.
+const photoAvatarPrefix = 'photo:';
+
+bool isPhotoAvatar(String? stored) {
+  return stored != null &&
+      stored.startsWith(photoAvatarPrefix) &&
+      stored.length > photoAvatarPrefix.length;
+}
+
+String? photoAvatarPath(String? stored) {
+  if (!isPhotoAvatar(stored)) return null;
+  return stored!.substring(photoAvatarPrefix.length);
+}
+
+String photoAvatarId(String path) => '$photoAvatarPrefix$path';
+
 String avatarIdFor(String? stored, String seed) {
+  if (isPhotoAvatar(stored)) return stored!;
   if (stored != null && learnerAvatarIds.contains(stored)) return stored;
   final index = seed.hashCode.abs() % learnerAvatarIds.length;
   return learnerAvatarIds[index];
@@ -1303,12 +1385,12 @@ class DeviceSettings {
 
 /// How many children this sign-in may keep.
 ///
-/// Guest is one. Google and Apple are three. The Me page watches the
+/// Guest, Google, and Apple each keep three. The Me page watches the
 /// result through `appProvider`, the Riverpod handle for [AppController].
 int learnerCapFor(DeviceSettings settings) {
   switch (settings.accountProvider) {
     case 'guest':
-      return 1;
+      return 3;
     case 'google':
     case 'apple':
       return 3;
@@ -1357,6 +1439,8 @@ class WrongItem {
     required this.reviewedOk,
     required this.createdAt,
     required this.updatedAt,
+    this.practiceType = '',
+    this.practiceId = '',
   });
 
   final String id;
@@ -1372,7 +1456,18 @@ class WrongItem {
   final DateTime createdAt;
   final DateTime updatedAt;
 
-  WrongItem copyWith({bool? reviewedOk, DateTime? updatedAt}) {
+  /// Training-record type, such as `daily` or `trick:add-10`. Empty on older rows.
+  final String practiceType;
+
+  /// Id of the finished practice this mistake came from, when one was saved.
+  final String practiceId;
+
+  WrongItem copyWith({
+    bool? reviewedOk,
+    DateTime? updatedAt,
+    String? practiceType,
+    String? practiceId,
+  }) {
     return WrongItem(
       id: id,
       learnerId: learnerId,
@@ -1386,6 +1481,8 @@ class WrongItem {
       reviewedOk: reviewedOk ?? this.reviewedOk,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      practiceType: practiceType ?? this.practiceType,
+      practiceId: practiceId ?? this.practiceId,
     );
   }
 }
@@ -1402,6 +1499,7 @@ class SpeedRound {
     required this.correctCount,
     required this.durationMs,
     required this.createdAt,
+    this.source = '',
   });
 
   final String id;
@@ -1414,6 +1512,9 @@ class SpeedRound {
   final int correctCount;
   final int durationMs;
   final DateTime createdAt;
+
+  /// `daily`, `speed`, or empty on rounds saved before this field existed.
+  final String source;
 }
 
 class Mastery {

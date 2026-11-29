@@ -1,4 +1,5 @@
 import 'core.dart';
+import 'training_record.dart';
 
 abstract class AppStore {
   Future<void> init({String? path});
@@ -12,7 +13,8 @@ abstract class AppStore {
   Future<List<Attempt>> attempts(String learnerId);
   Future<void> putWrong(WrongItem item);
   Future<void> saveWrong(WrongItem item);
-  Future<List<WrongItem>> wrongs(String learnerId);
+  Future<List<WrongItem>> wrongs(String learnerId, {DateTime? now});
+  Future<void> deleteWrong(String learnerId, String id);
   Future<void> saveMastery(Mastery mastery);
   Future<Mastery?> mastery(String learnerId, String trickId);
   Future<List<Mastery>> masteries(String learnerId);
@@ -25,5 +27,7 @@ abstract class AppStore {
   Future<void> clearSnapshot(String learnerId);
   Future<void> saveCertificate(Certificate certificate);
   Future<List<Certificate>> certificates(String learnerId);
+  Future<void> saveTraining(TrainingPractice practice, DateTime now);
+  Future<List<TrainingPractice>> readTraining(String learnerId, DateTime now);
   void setSession({required bool childMode, String? learnerId});
 }

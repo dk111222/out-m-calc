@@ -9,6 +9,7 @@ import '../domain/core.dart';
 import '../domain/engine.dart';
 import '../domain/machines.dart';
 import '../domain/store.dart';
+import '../domain/training_record.dart';
 import '../l10n/copy.dart';
 import '../l10n/trick_zh.dart';
 import 'voice.dart';
@@ -46,6 +47,8 @@ class AppController extends ChangeNotifier {
   String? _finishedDailyLearnerId;
   String _finishedDailyOn = '';
   String? banner;
+  List<TrainingDay> trainingDays = const [];
+  bool trainingReady = false;
 
   Learner? learnerById(String? id) {
     if (id == null) return null;
@@ -129,6 +132,9 @@ class AppController extends ChangeNotifier {
       '/speed',
       '/review',
       '/scan',
+      '/photo-grade',
+      '/subscribe',
+      '/training',
       '/prefs',
       '/report',
       '/export',
@@ -142,6 +148,8 @@ class AppController extends ChangeNotifier {
     if (learners.isEmpty) {
       const open = [
         '/child',
+        '/tricks',
+        '/report',
         '/prefs',
         '/learner/new',
         '/settings',
@@ -453,6 +461,67 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  /// Week and month totals for every child. Reads as the parent, then restores
+  /// the child session.
+  Future<
+    List<
+      ({
+        String id,
+        String name,
+        String grade,
+        String avatar,
+        WeeklyReport week,
+        WeeklyReport month,
+      })
+    >
+  >
+  familyTrainingReports() async {
+    final wasChild = childMode;
+    final previous = activeLearnerId;
+    if (wasChild) {
+      store.setSession(childMode: false, learnerId: null);
+    }
+    try {
+      final rows =
+          <
+            ({
+              String id,
+              String name,
+              String grade,
+              String avatar,
+              WeeklyReport week,
+              WeeklyReport month,
+            })
+          >[];
+      for (final learner in learners) {
+        final attempts = await store.attempts(learner.id);
+        final rounds = await store.speeds(learner.id);
+        final mastery = await store.masteries(learner.id);
+        WeeklyReport span(int days) {
+          return buildWeeklyReport(
+            today: clock.today,
+            attempts: attempts,
+            rounds: rounds,
+            mastery: mastery,
+            spanDays: days,
+          );
+        }
+
+        rows.add((
+          id: learner.id,
+          name: learner.displayName,
+          grade: learner.grade,
+          avatar: learner.avatar,
+          week: span(7),
+          month: span(keptRecordDays),
+        ));
+      }
+      return rows;
+    } finally {
+      store.setSession(childMode: wasChild, learnerId: previous);
+    }
+  }
+
   Future<bool> submitPin(String pin, {String? again}) async {
     final now = clock.now();
     if (!looksLikePin(pin)) return false;
@@ -589,23 +658,19 @@ class AppController extends ChangeNotifier {
     return null;
   }
 
-  /// A guest identity never leaves this device. The same subject is reused
-  /// after sign-out so the device still has one account.
+  /// A guest identity never leaves this device. Signing in again keeps that
+  /// same account, including its name and children.
   Future<String?> signInAsGuest() async {
     final existing = settings.accountSubject;
-    if (existing != null && settings.accountProvider != 'guest') {
-      return copy.accountAlreadyOnDevice;
-    }
-    final subject =
+    final returning =
         settings.accountProvider == 'guest' &&
-            existing != null &&
-            existing.isNotEmpty
-        ? existing
-        : newId();
+        existing != null &&
+        existing.isNotEmpty;
+    if (!returning && existing != null) return copy.accountAlreadyOnDevice;
     return signInWithIdentity(
       provider: 'guest',
-      subject: subject,
-      name: copy.localGuest,
+      subject: returning ? existing : newId(),
+      name: returning ? settings.accountName : copy.localGuest,
     );
   }
 
@@ -655,21 +720,46 @@ class AppController extends ChangeNotifier {
     _finishedDailyOn = '';
     activeLearnerId = null;
     childMode = false;
+    trainingDays = const [];
+    trainingReady = true;
     _session();
     notifyListeners();
     return true;
   }
 
   Future<bool> removeLearner(String id, String pin, {String? again}) async {
-    if (childMode) return false;
     final ok = await submitPin(pin, again: again);
     if (!ok) return false;
-    await store.deleteLearner(id);
+    final wasChild = childMode;
+    childMode = false;
+    _session();
+    final removed = await _dropLearner(id);
+    if (!removed && wasChild) {
+      childMode = true;
+      _session();
+    }
+    return removed;
+  }
+
+  /// Deletes a child while the parent session is already open.
+  Future<bool> deleteLearnerNow(String id) async {
+    if (childMode) return false;
+    return _dropLearner(id);
+  }
+
+  Future<bool> _dropLearner(String id) async {
+    try {
+      await store.deleteLearner(id);
+    } catch (_) {
+      return false;
+    }
     learners = await store.readLearners();
-    if (activeLearnerId == id) {
+    if (learners.every((learner) => learner.id != activeLearnerId)) {
       activeLearnerId = learners.isEmpty ? null : learners.first.id;
     }
+    _session();
     settings = await store.readSettings();
+    await _refreshFinishedDaily();
     notifyListeners();
     return true;
   }
@@ -811,7 +901,7 @@ class AppController extends ChangeNotifier {
       );
     }
     if (draft.repairWrongId != null) {
-      final wrongs = await store.wrongs(learner.id);
+      final wrongs = await store.wrongs(learner.id, now: clock.now());
       for (final item in wrongs) {
         if (item.id == draft.repairWrongId) {
           await store.saveWrong(
@@ -966,6 +1056,7 @@ class AppController extends ChangeNotifier {
       correctCount: view.correct,
       durationMs: durationMs,
       createdAt: now,
+      source: view.recordType,
     );
     await store.saveSpeed(round);
     if (view.correct > view.previousBest && view.correct > 0) {
@@ -988,7 +1079,7 @@ class AppController extends ChangeNotifier {
   Future<void> bookRoundMisses(List<RoundMiss> misses) async {
     final learner = active;
     if (learner == null || misses.isEmpty) return;
-    final existing = await store.wrongs(learner.id);
+    final existing = await store.wrongs(learner.id, now: clock.now());
     final seen = {
       for (final item in existing)
         '${item.prompt}\u0000${item.userAnswer}\u0000${item.correctAnswer}',
@@ -1033,6 +1124,167 @@ class AppController extends ChangeNotifier {
     );
   }
 
+  /// Reloads the last 30 days of finished practice for the active child.
+  Future<void> refreshTraining() async {
+    final learner = active;
+    if (learner == null) {
+      trainingDays = const [];
+      trainingReady = true;
+      notifyListeners();
+      return;
+    }
+    final rows = await store.readTraining(learner.id, clock.now());
+    trainingDays = groupTrainingDays(
+      childId: learner.id,
+      childName: learner.displayName,
+      childAvatar: learner.avatar,
+      practices: rows,
+      now: clock.now(),
+    );
+    trainingReady = true;
+    notifyListeners();
+  }
+
+  /// Writes one finished practice into the three-day log.
+  Future<void> keepTraining({
+    required String learnerId,
+    required String type,
+    required int durationMs,
+    required List<TrainingQuestion> questions,
+    bool collectErrors = false,
+  }) async {
+    if (questions.isEmpty) return;
+    final now = clock.now().toUtc();
+    final practice = TrainingPractice(
+      id: newId(),
+      learnerId: learnerId,
+      type: type,
+      questionCount: questions.length,
+      correctCount: questions.where((item) => item.isCorrect).length,
+      durationMs: durationMs,
+      finishedAt: now,
+      questionItems: questions,
+    );
+    await store.saveTraining(practice, now);
+    if (collectErrors || settings.bookWrongs) {
+      await _fileWrongAnswers(practice);
+    }
+    if (activeLearnerId == learnerId) await refreshTraining();
+  }
+
+  /// Puts each missed problem into the mistake book and links the practice.
+  Future<void> _fileWrongAnswers(TrainingPractice practice) async {
+    final misses = practice.questionItems.where((item) => !item.isCorrect);
+    if (misses.isEmpty) return;
+    final existing = await store.wrongs(practice.learnerId, now: clock.now());
+    for (final miss in misses) {
+      WrongItem? open;
+      for (final item in existing) {
+        if (item.practiceId.isNotEmpty) continue;
+        if (item.prompt == miss.question &&
+            item.userAnswer == miss.userAnswer &&
+            item.correctAnswer == miss.rightAnswer) {
+          open = item;
+          break;
+        }
+      }
+      if (open != null) {
+        await store.saveWrong(
+          open.copyWith(
+            practiceType: practice.type,
+            practiceId: practice.id,
+            updatedAt: practice.finishedAt,
+          ),
+        );
+        continue;
+      }
+      final already = existing.any(
+        (item) =>
+            item.practiceId == practice.id &&
+            item.prompt == miss.question &&
+            item.userAnswer == miss.userAnswer,
+      );
+      if (already) continue;
+      final trickId = practice.type.startsWith('trick:')
+          ? practice.type.substring(6)
+          : practice.type;
+      await store.putWrong(
+        WrongItem(
+          id: newId(),
+          learnerId: practice.learnerId,
+          attemptId: '',
+          trickId: trickId,
+          prompt: miss.question,
+          userAnswer: miss.userAnswer,
+          correctAnswer: miss.rightAnswer,
+          failedStep: null,
+          stepsJson: '[]',
+          reviewedOk: false,
+          createdAt: practice.finishedAt,
+          updatedAt: practice.finishedAt,
+          practiceType: practice.type,
+          practiceId: practice.id,
+        ),
+      );
+    }
+  }
+
+  /// Every child on this device. A child session only keeps the open child
+  /// in memory, so the mistake filter reads the full list as the parent.
+  Future<List<Learner>> familyLearners() async {
+    final wasChild = childMode;
+    final previous = activeLearnerId;
+    if (wasChild) store.setSession(childMode: false, learnerId: null);
+    try {
+      return await store.readLearners();
+    } finally {
+      store.setSession(childMode: wasChild, learnerId: previous);
+    }
+  }
+
+  /// Reads one child's mistakes. A child session can only open its own id,
+  /// so a parent look at another child is done with the store unlocked and
+  /// then the child session is put back.
+  Future<List<WrongItem>> familyWrongs(String learnerId) async {
+    final wasChild = childMode;
+    final previous = activeLearnerId;
+    if (wasChild) store.setSession(childMode: false, learnerId: null);
+    try {
+      return await store.wrongs(learnerId, now: clock.now());
+    } finally {
+      store.setSession(childMode: wasChild, learnerId: previous);
+    }
+  }
+
+  Future<void> markWrongsMastered(List<WrongItem> items) async {
+    if (items.isEmpty) return;
+    final wasChild = childMode;
+    final previous = activeLearnerId;
+    if (wasChild) store.setSession(childMode: false, learnerId: null);
+    try {
+      final now = clock.now().toUtc();
+      for (final item in items) {
+        await store.saveWrong(item.copyWith(reviewedOk: true, updatedAt: now));
+      }
+    } finally {
+      store.setSession(childMode: wasChild, learnerId: previous);
+    }
+  }
+
+  Future<void> deleteWrongs(List<WrongItem> items) async {
+    if (items.isEmpty) return;
+    final wasChild = childMode;
+    final previous = activeLearnerId;
+    if (wasChild) store.setSession(childMode: false, learnerId: null);
+    try {
+      for (final item in items) {
+        await store.deleteWrong(item.learnerId, item.id);
+      }
+    } finally {
+      store.setSession(childMode: wasChild, learnerId: previous);
+    }
+  }
+
   void clearBanner() {
     banner = null;
     notifyListeners();
@@ -1054,6 +1306,7 @@ class PracticeController extends ChangeNotifier {
   DateTime? _clockAt;
   int _bankedMs = 0;
   bool reportDue = false;
+  bool _logged = false;
 
   Future<void> startLearn(String trickId) async {
     final learner = app.active;
@@ -1062,6 +1315,7 @@ class PracticeController extends ChangeNotifier {
     if (_gradeRank(trick.grade) > _gradeRank(learner.grade) && app.childMode) {
       return;
     }
+    _logged = false;
     final mastery = await app.store.mastery(learner.id, trickId);
     final items = buildLearnRound(
       trickId: trickId,
@@ -1073,6 +1327,7 @@ class PracticeController extends ChangeNotifier {
       learnerId: learner.id,
       trickId: trickId,
       items: items,
+      recordType: 'trick:$trickId',
     );
     _beginClock();
     await _persist();
@@ -1086,10 +1341,12 @@ class PracticeController extends ChangeNotifier {
   Future<void> startScanDrill(List<Problem> items) async {
     final learner = app.active;
     if (learner == null || items.isEmpty) return;
+    _logged = false;
     view = PracticeView.start(
       learnerId: learner.id,
       trickId: items.first.trickId,
       items: items,
+      recordType: 'scan',
     );
     _beginClock();
     await _persist();
@@ -1100,6 +1357,7 @@ class PracticeController extends ChangeNotifier {
     if (!app.errorTrainingOpen) return;
     final learner = app.active;
     if (learner == null) return;
+    _logged = false;
     final steps = (jsonDecode(item.stepsJson) as List)
         .map((entry) => StepAsk.fromJson(entry as Map<String, dynamic>))
         .toList();
@@ -1119,15 +1377,58 @@ class PracticeController extends ChangeNotifier {
       trickId: item.trickId,
       items: [problem],
       repairWrongId: item.id,
+      recordType: 'repair',
     );
     _beginClock();
     await _persist();
     notifyListeners();
   }
 
+  /// Starts a repair round for every selected mistake. Each problem keeps
+  /// its own wrong id, so a correct answer marks that row mastered.
+  Future<void> startRepairSet(List<WrongItem> items) async {
+    if (!app.errorTrainingOpen) return;
+    final learner = app.active;
+    if (learner == null || items.isEmpty) return;
+    _logged = false;
+    final problems = [
+      for (final item in items)
+        Problem(
+          trickId: item.trickId.isEmpty ? 'repair' : item.trickId,
+          prompt: item.prompt,
+          finalAnswer: item.correctAnswer,
+          steps: _repairSteps(item),
+          guided: true,
+          review: true,
+          repairWrongId: item.id,
+        ),
+    ];
+    view = PracticeView.start(
+      learnerId: learner.id,
+      trickId: problems.first.trickId,
+      items: problems,
+      repairWrongId: problems.first.repairWrongId,
+      recordType: 'repair',
+    );
+    _beginClock();
+    await _persist();
+    notifyListeners();
+  }
+
+  List<StepAsk> _repairSteps(WrongItem item) {
+    final decoded = jsonDecode(item.stepsJson);
+    if (decoded is! List || decoded.isEmpty) {
+      return [StepAsk(1, 'What is ${item.prompt}?', item.correctAnswer)];
+    }
+    return decoded
+        .map((entry) => StepAsk.fromJson(entry as Map<String, dynamic>))
+        .toList();
+  }
+
   Future<void> resume(SessionSnapshot snapshot) async {
     final decoded = jsonDecode(snapshot.payload) as Map<String, dynamic>;
     view = PracticeView.fromJson(decoded);
+    _logged = false;
     _resumeClock();
     if (view!.repairWrongId != null && !app.errorTrainingOpen) {
       view = null;
@@ -1140,7 +1441,7 @@ class PracticeController extends ChangeNotifier {
         _captureElapsed();
         view = view!.copy(elapsedMs: _bankedMs);
         reportDue = true;
-        await app.finishRound(view!.learnerId);
+        await _recordFinished(view!);
       } else {
         await _persist();
       }
@@ -1202,7 +1503,7 @@ class PracticeController extends ChangeNotifier {
         _captureElapsed();
         view = view!.copy(elapsedMs: _bankedMs);
         reportDue = true;
-        await app.finishRound(view!.learnerId);
+        await _recordFinished(view!);
       } else {
         await _persist();
         if (app.settings.readAloudEnabled) {
@@ -1212,6 +1513,31 @@ class PracticeController extends ChangeNotifier {
       }
       notifyListeners();
     });
+  }
+
+  Future<void> _recordFinished(PracticeView done) async {
+    if (_logged) return;
+    try {
+      await app.finishRound(done.learnerId);
+    } catch (_) {}
+    final type = done.recordType.isNotEmpty
+        ? done.recordType
+        : (done.repairWrongId != null
+              ? 'repair'
+              : (done.trickId.startsWith('scan:')
+                    ? 'scan'
+                    : 'trick:${done.trickId}'));
+    if (done.answers.isEmpty) {
+      _logged = true;
+      return;
+    }
+    await app.keepTraining(
+      learnerId: done.learnerId,
+      type: type,
+      durationMs: done.elapsedMs,
+      questions: done.answers,
+    );
+    _logged = true;
   }
 
   Future<void> _persist() async {
@@ -1270,15 +1596,24 @@ class SpeedController extends ChangeNotifier {
   DateTime? _clockAt;
   int _bankedMs = 0;
   bool reportDue = false;
+  bool _logged = false;
   final Random _rng = Random();
 
-  Future<void> start(SpeedConfig config) async {
+  Future<void> start(SpeedConfig config, {String recordType = 'speed'}) async {
     final learner = app.active;
     if (learner == null) return;
     final counted = config.limitMode == 'time'
-        ? config.copyWith(limitMode: 'count', limitValue: 10)
+        ? config.copyWith(limitMode: 'count', limitValue: 20)
         : config;
-    final items = buildSpeedQueue(counted, learner.grade, _rng);
+    final items = switch ((recordType, canonicalGrade(learner.grade))) {
+      ('daily', 'K') => buildKindergartenDaily(_rng),
+      ('daily', '1') => buildGradeOneDaily(_rng),
+      ('daily', '2') => buildGradeTwoDaily(_rng),
+      ('daily', '3') => buildGradeThreeDaily(_rng),
+      ('daily', '4') => buildGradeFourDaily(_rng),
+      ('daily', '5') => buildGradeFiveDaily(_rng),
+      _ => buildSpeedQueue(counted, learner.grade, _rng),
+    };
     final best = await app.bestFor(learner.id, counted);
     view = SpeedView.start(
       learnerId: learner.id,
@@ -1286,7 +1621,9 @@ class SpeedController extends ChangeNotifier {
       config: counted,
       items: items,
       previousBest: best,
+      recordType: recordType,
     );
+    _logged = false;
     _bankedMs = 0;
     _clockAt = DateTime.now();
     reportDue = false;
@@ -1299,10 +1636,21 @@ class SpeedController extends ChangeNotifier {
     }
   }
 
+  /// Starts the same round again and keeps its practice-log name.
+  Future<void> repeat() async {
+    final current = view;
+    if (current == null) return;
+    final type = current.recordType.isNotEmpty
+        ? current.recordType
+        : speedTrainingType(current.config, current.grade);
+    await start(current.config, recordType: type);
+  }
+
   Future<void> resume(SessionSnapshot snapshot) async {
     view = SpeedView.fromJson(
       jsonDecode(snapshot.payload) as Map<String, dynamic>,
     );
+    _logged = false;
     _bankedMs = view?.elapsedMs ?? 0;
     _clockAt = view != null && !view!.paused && !view!.done
         ? DateTime.now()
@@ -1435,6 +1783,25 @@ class SpeedController extends ChangeNotifier {
     notifyListeners();
     try {
       await app.finishSpeed(view!, durationMs: _bankedMs);
+    } catch (_) {
+      app.banner = app.copy.couldNotSave;
+      app.notifyListeners();
+    }
+    if (_logged) {
+      notifyListeners();
+      return;
+    }
+    final type = view!.recordType.isNotEmpty
+        ? view!.recordType
+        : speedTrainingType(view!.config, view!.grade);
+    try {
+      await app.keepTraining(
+        learnerId: view!.learnerId,
+        type: type,
+        durationMs: view!.elapsedMs,
+        questions: view!.answers,
+      );
+      _logged = true;
     } catch (_) {
       app.banner = app.copy.couldNotSave;
       app.notifyListeners();

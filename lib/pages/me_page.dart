@@ -32,8 +32,6 @@ class MePage extends ConsumerWidget {
     return const Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AvatarHeader(),
-        SizedBox(height: AppSpace.s24),
         ChildManageSection(),
         SizedBox(height: AppSpace.s16),
         SettingList(),
@@ -57,7 +55,6 @@ class _AvatarHeaderState extends ConsumerState<AvatarHeader> {
     final app = ref.watch(appProvider);
     final t = Copy.of(context);
     final settings = app.settings;
-    final colors = AppColors.of(context);
     final guest = settings.accountProvider == 'guest';
     final name = _accountName(settings, t);
     return Column(
@@ -68,18 +65,23 @@ class _AvatarHeaderState extends ConsumerState<AvatarHeader> {
           onPressed: guest || _busy ? null : () => _edit(settings),
         ),
         const SizedBox(height: AppSpace.s12),
-        Text(name, style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: AppSpace.s8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(
-            color: colors.sunken,
-            borderRadius: BorderRadius.circular(AppSpace.rPill),
-          ),
-          child: Text(
-            t.loginMethod(settings.accountProvider),
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Flexible(
+              child: Text(
+                name,
+                style: Theme.of(context).textTheme.titleMedium,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+              ),
+            ),
+            if (settings.subscriptionActive) ...[
+              const SizedBox(width: 6),
+              const _VipMark(),
+            ],
+          ],
         ),
       ],
     );
@@ -104,10 +106,7 @@ class _AvatarHeaderState extends ConsumerState<AvatarHeader> {
         MaterialPageRoute(builder: (_) => AvatarCropPage(bytes: raw)),
       );
       if (cropped == null || !mounted) return;
-      final keep = await confirmAvatarPreview(
-        context,
-        MemoryImage(cropped),
-      );
+      final keep = await confirmAvatarPreview(context, MemoryImage(cropped));
       if (!keep || !mounted) return;
       final dir = await getApplicationDocumentsDirectory();
       final path = '${dir.path}/account-avatar.png';
@@ -125,10 +124,9 @@ class _AvatarHeaderState extends ConsumerState<AvatarHeader> {
       if (!mounted) return;
       showPlatformMessage(
         context,
-        Copy.of(context).pick(
-          '这张照片没能保存。再试一次。',
-          'The photo could not be saved. Try again.',
-        ),
+        Copy.of(
+          context,
+        ).pick('这张照片没能保存。再试一次。', 'The photo could not be saved. Try again.'),
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -175,13 +173,14 @@ class _AvatarButton extends StatelessWidget {
                       width: 96,
                       height: 96,
                       fit: BoxFit.cover,
-                      key: ValueKey(file.lastModifiedSync().millisecondsSinceEpoch),
+                      key: ValueKey(
+                        file.lastModifiedSync().millisecondsSinceEpoch,
+                      ),
                     ),
                   )
                 else
                   Icon(Icons.person, size: 40, color: colors.textMuted),
-                if (busy)
-                  const CircularProgressIndicator(strokeWidth: 2),
+                if (busy) const CircularProgressIndicator(strokeWidth: 2),
               ],
             ),
           ),
@@ -211,6 +210,7 @@ class ChildManageSection extends ConsumerWidget {
           selected: learner.id == selectedId,
           avatar: ChildAvatar(id: learner.avatar, size: 48),
           onPressed: () => app.enterChild(learner.id),
+          // Opens the editor. Its delete button uses showDeleteChildConfirmDialog.
           onLongPress: () => context.go('/learner/edit/${learner.id}'),
         ),
       _ProfileCard(
@@ -229,30 +229,27 @@ class ChildManageSection extends ConsumerWidget {
         },
       ),
     ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Text(
-              t.childrenSection,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const Spacer(),
-            const ReportEntry(),
-          ],
-        ),
-        const SizedBox(height: AppSpace.s12),
-        SizedBox(
-          height: 148,
-          child: ListView.separated(
+    return SizedBox(
+      height: 148,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            itemCount: cards.length,
-            separatorBuilder: (_, _) => const SizedBox(width: AppSpace.s12),
-            itemBuilder: (context, index) => cards[index],
-          ),
-        ),
-      ],
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: constraints.maxWidth),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var i = 0; i < cards.length; i++) ...[
+                    if (i > 0) const SizedBox(width: AppSpace.s12),
+                    cards[i],
+                  ],
+                ],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }
@@ -316,14 +313,7 @@ class _ProfileCard extends StatelessWidget {
                   ),
                   if (subtitle != null) ...[
                     const SizedBox(height: AppSpace.s4),
-                    Text(
-                      subtitle!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: colors.textMuted,
-                      ),
-                    ),
+                    ChildGradeChip(label: subtitle!),
                   ],
                 ],
               ),
@@ -371,40 +361,27 @@ class _AskAvatar extends StatelessWidget {
   }
 }
 
-class ReportEntry extends StatelessWidget {
-  const ReportEntry({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    return TextButton(
-      style: TextButton.styleFrom(
-        foregroundColor: colors.accent,
-        minimumSize: const Size(AppSpace.minTarget, AppSpace.minTarget),
-        padding: const EdgeInsets.symmetric(horizontal: AppSpace.s8),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        textStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-      onPressed: () => context.go('/family'),
-      child: Text(Copy.of(context).familyReport),
-    );
-  }
-}
-
 class SettingList extends ConsumerWidget {
   const SettingList({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final app = ref.watch(appProvider);
+    final settings = app.settings;
     final t = Copy.of(context);
     final colors = AppColors.of(context);
+    final signedIn = settings.signedIn;
     final rows = <_SettingRow>[
       _SettingRow(
         icon: Icons.person_outline,
-        label: t.accountSettings,
-        onTap: () => context.go('/account'),
+        label: signedIn ? null : t.notSignedInTitle,
+        title: signedIn
+            ? _AccountTitle(
+                name: _accountName(settings, t),
+                vip: settings.subscriptionActive,
+              )
+            : null,
+        onTap: () => context.go(signedIn ? '/account' : '/sign-in'),
       ),
       _SettingRow(
         icon: Icons.notifications_none,
@@ -420,12 +397,6 @@ class SettingList extends ConsumerWidget {
         icon: Icons.info_outline,
         label: t.aboutUs,
         onTap: () => context.go('/about'),
-      ),
-      _SettingRow(
-        icon: Icons.logout,
-        label: t.signOut,
-        danger: true,
-        onTap: () => _signOut(context, ref),
       ),
     ];
     return Material(
@@ -445,42 +416,122 @@ class SettingList extends ConsumerWidget {
       ),
     );
   }
+}
 
-  Future<void> _signOut(BuildContext context, WidgetRef ref) async {
-    final leave = await confirmSignOut(context);
-    if (!leave || !context.mounted) return;
-    final app = ref.read(appProvider);
-    await endProviderSession(app.settings.accountProvider);
-    await app.signOut();
-    if (context.mounted) context.go('/sign-in');
+class _VipMark extends StatelessWidget {
+  const _VipMark();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.butter,
+        borderRadius: BorderRadius.circular(AppSpace.rPill),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+        child: Text(
+          Copy.of(context).vipLabel,
+          style: TextStyle(
+            fontSize: 10,
+            height: 1.1,
+            fontWeight: FontWeight.w700,
+            color: colors.text,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AccountTitle extends StatelessWidget {
+  const _AccountTitle({required this.name, required this.vip});
+
+  final String name;
+  final bool vip;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Copy.of(context);
+    final colors = AppColors.of(context);
+    final row = DefaultTextStyle.of(context).style;
+    final accountStyle = row.copyWith(
+      color: colors.text,
+      fontWeight: FontWeight.w600,
+    );
+    final nameStyle = accountStyle.copyWith(
+      fontSize: (accountStyle.fontSize ?? 16) * 0.8,
+      fontWeight: FontWeight.w500,
+    );
+    return Row(
+      children: [
+        Flexible(
+          child: Text.rich(
+            TextSpan(
+              style: accountStyle,
+              children: [
+                TextSpan(text: t.accountWord),
+                TextSpan(text: t.accountNameWrap(name), style: nameStyle),
+              ],
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        if (vip) ...[const SizedBox(width: 6), const _VipMark()],
+      ],
+    );
   }
 }
 
 class _SettingRow extends StatelessWidget {
   const _SettingRow({
     required this.icon,
-    required this.label,
     required this.onTap,
-    this.danger = false,
+    this.label,
+    this.title,
   });
 
   final IconData icon;
-  final String label;
+  final String? label;
+  final Widget? title;
   final VoidCallback onTap;
-  final bool danger;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final ink = danger ? colors.danger : colors.text;
+    final ink = colors.text;
     return ListTile(
       leading: Icon(icon, color: ink),
-      title: Text(label, style: TextStyle(color: ink, fontWeight: FontWeight.w600)),
+      title:
+          title ??
+          Text(
+            label ?? '',
+            style: TextStyle(color: ink, fontWeight: FontWeight.w600),
+          ),
       trailing: Icon(Icons.chevron_right, color: colors.textMuted),
       onTap: onTap,
       minTileHeight: AppSpace.minTarget,
     );
   }
+}
+
+Future<void> _signOut(BuildContext context, WidgetRef ref) async {
+  final leave = await confirmSignOut(context);
+  if (!leave || !context.mounted) return;
+  await _leaveForSignIn(context, ref);
+}
+
+Future<void> _switchAccount(BuildContext context, WidgetRef ref) async {
+  await _leaveForSignIn(context, ref);
+}
+
+Future<void> _leaveForSignIn(BuildContext context, WidgetRef ref) async {
+  final app = ref.read(appProvider);
+  await endProviderSession(app.settings.accountProvider);
+  await app.signOut();
+  if (context.mounted) context.go('/sign-in');
 }
 
 class AccountSettingsPage extends ConsumerWidget {
@@ -491,8 +542,10 @@ class AccountSettingsPage extends ConsumerWidget {
     final app = ref.watch(appProvider);
     final t = Copy.of(context);
     final settings = app.settings;
+    final guest = settings.accountProvider == 'guest';
     return PageFrame(
-      title: t.accountSettings,
+      title: t.accountDetail,
+      showTitle: true,
       leading: IconButton(
         tooltip: t.back,
         onPressed: () => context.go('/prefs'),
@@ -501,17 +554,33 @@ class AccountSettingsPage extends ConsumerWidget {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            _accountName(settings, t),
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: AppSpace.s8),
-          Text(t.loginMethod(settings.accountProvider)),
+          const AvatarHeader(),
           const SizedBox(height: AppSpace.s24),
           AppButton(
-            label: t.closeAccount,
-            destructive: true,
+            label: guest ? t.switchAccount : t.signOut,
+            secondary: true,
+            onPressed: () =>
+                guest ? _switchAccount(context, ref) : _signOut(context, ref),
+          ),
+          const SizedBox(height: AppSpace.s12),
+          TextButton(
             onPressed: () => closeParentAccount(context, app, settings),
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.of(context).danger,
+              backgroundColor: Colors.transparent,
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: const EdgeInsets.symmetric(vertical: 8),
+            ),
+            child: Text(
+              t.closeAccount,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                decoration: TextDecoration.underline,
+                decorationColor: AppColors.of(context).danger,
+              ),
+            ),
           ),
         ],
       ),
@@ -550,9 +619,8 @@ class NotificationSettingsPage extends ConsumerWidget {
             contentPadding: EdgeInsets.zero,
             title: Text(t.readProblem),
             value: settings.readAloudEnabled,
-            onChanged: (value) => app.updateSettings(
-              settings.copyWith(readAloudEnabled: value),
-            ),
+            onChanged: (value) =>
+                app.updateSettings(settings.copyWith(readAloudEnabled: value)),
           ),
         ],
       ),
@@ -626,7 +694,10 @@ class _FamilyReportPageState extends ConsumerState<FamilyReportPage> {
   Widget build(BuildContext context) {
     final t = Copy.of(context);
     final colors = AppColors.of(context);
-    final problems = _rows.fold<int>(0, (sum, row) => sum + row.report.problems);
+    final problems = _rows.fold<int>(
+      0,
+      (sum, row) => sum + row.report.problems,
+    );
     return PageFrame(
       title: t.familyReportTitle,
       banner: _error,

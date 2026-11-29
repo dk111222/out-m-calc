@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../app/theme.dart';
+import '../domain/core.dart';
 import '../l10n/copy.dart';
 import 'handwriting.dart';
 
@@ -19,6 +19,7 @@ class PageFrame extends StatelessWidget {
     this.bottom,
     this.banner,
     this.scroll = true,
+    this.showTitle = false,
     this.padding = const EdgeInsets.all(AppSpace.s16),
   });
 
@@ -29,6 +30,7 @@ class PageFrame extends StatelessWidget {
   final Widget? bottom;
   final String? banner;
   final bool scroll;
+  final bool showTitle;
   final EdgeInsets padding;
 
   @override
@@ -58,7 +60,23 @@ class PageFrame extends StatelessWidget {
               if (tools)
                 SizedBox(
                   height: AppSpace.minTarget,
-                  child: Row(children: [?leading, const Spacer(), ...?actions]),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      if (showTitle)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 56),
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ),
+                      Row(children: [?leading, const Spacer(), ...?actions]),
+                    ],
+                  ),
                 ),
               if (banner != null)
                 Material(
@@ -140,7 +158,7 @@ class AppButton extends StatelessWidget {
       disabledBackgroundColor: colors.sunken,
       disabledForegroundColor: colors.textMuted,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppSpace.rSm),
+        borderRadius: BorderRadius.circular(AppSpace.rLg),
         side: secondary || destructive
             ? BorderSide(color: destructive ? colors.danger : colors.border)
             : BorderSide.none,
@@ -169,6 +187,7 @@ class TrickCard extends StatelessWidget {
     this.leading,
     this.mastered = false,
     this.saved = false,
+    this.embedded = false,
   });
 
   final String title;
@@ -177,6 +196,7 @@ class TrickCard extends StatelessWidget {
   final Widget? leading;
   final bool mastered;
   final bool saved;
+  final bool embedded;
 
   @override
   Widget build(BuildContext context) {
@@ -185,82 +205,88 @@ class TrickCard extends StatelessWidget {
     final name = mastered
         ? '$title, ${caption.isEmpty ? '' : '$caption, '}Mastered'
         : '$title, $caption';
+    final radius = BorderRadius.circular(AppSpace.rMd);
+    final row = Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: embedded ? null : radius,
+        onTap: onPressed,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 72),
+          child: Semantics(
+            button: enabled,
+            enabled: enabled,
+            label: name,
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpace.s16),
+              child: Row(
+                children: [
+                  if (leading != null) ...[
+                    leading!,
+                    const SizedBox(width: AppSpace.s12),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                color: enabled ? colors.text : colors.textMuted,
+                              ),
+                        ),
+                        if (caption.isNotEmpty) ...[
+                          const SizedBox(height: AppSpace.s4),
+                          Text(
+                            caption,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                        if (mastered) ...[
+                          const SizedBox(height: AppSpace.s4),
+                          Text(
+                            Copy.of(context).mastered,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: colors.success,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (saved)
+                    Padding(
+                      padding: const EdgeInsets.only(right: AppSpace.s8),
+                      child: Icon(Icons.bookmark, color: colors.accent),
+                    ),
+                  if (enabled)
+                    Icon(
+                      embedded
+                          ? Icons.chevron_right_rounded
+                          : Icons.chevron_right,
+                      color: colors.textMuted,
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (embedded) return row;
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpace.s16),
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: colors.surface,
-          borderRadius: BorderRadius.circular(AppSpace.rMd),
+          borderRadius: radius,
           border: Border.all(color: colors.border),
           boxShadow: colors.cardShadow,
         ),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(AppSpace.rMd),
-            onTap: onPressed,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 72),
-              child: Semantics(
-                button: enabled,
-                enabled: enabled,
-                label: name,
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpace.s16),
-                  child: Row(
-                    children: [
-                      if (leading != null) ...[
-                        leading!,
-                        const SizedBox(width: AppSpace.s12),
-                      ],
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              title,
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(
-                                    color: enabled
-                                        ? colors.text
-                                        : colors.textMuted,
-                                  ),
-                            ),
-                            if (caption.isNotEmpty) ...[
-                              const SizedBox(height: AppSpace.s4),
-                              Text(
-                                caption,
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                            ],
-                            if (mastered) ...[
-                              const SizedBox(height: AppSpace.s4),
-                              Text(
-                                Copy.of(context).mastered,
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(
-                                      color: colors.success,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      if (saved)
-                        Padding(
-                          padding: const EdgeInsets.only(right: AppSpace.s8),
-                          child: Icon(Icons.bookmark, color: colors.accent),
-                        ),
-                      if (enabled)
-                        Icon(Icons.chevron_right, color: colors.textMuted),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
+        child: row,
       ),
     );
   }
@@ -272,12 +298,14 @@ class Keypad extends StatelessWidget {
     required this.onKey,
     required this.onSubmit,
     this.enabled = true,
+    this.fraction = false,
     this.keyExtent,
   });
 
   final ValueChanged<String> onKey;
   final VoidCallback onSubmit;
   final bool enabled;
+  final bool fraction;
   final double? keyExtent;
 
   @override
@@ -345,7 +373,7 @@ class Keypad extends StatelessWidget {
             ),
           Row(
             children: [
-              Expanded(child: key('.', '.')),
+              Expanded(child: fraction ? key('—', '/') : key('.', '.')),
               Expanded(child: key('0', '0')),
               Expanded(child: confirm()),
             ],
@@ -441,8 +469,8 @@ class DrillBoard extends StatelessWidget {
     this.previousCorrect,
     this.mark,
     this.detail,
+    this.entry,
     this.nextPrompt,
-    this.progress,
     this.keysEnabled = true,
     this.showAnswer = true,
     this.onReplace = _ignoreReplace,
@@ -461,8 +489,8 @@ class DrillBoard extends StatelessWidget {
   final String value;
   final String? mark;
   final Widget? detail;
+  final Widget? entry;
   final String? nextPrompt;
-  final String? progress;
   final bool keysEnabled;
   final bool showAnswer;
   final ValueChanged<String> onKey;
@@ -521,7 +549,14 @@ class DrillBoard extends StatelessWidget {
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
                           ),
-                          ?status,
+                          if (status != null)
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerRight,
+                                child: status!,
+                              ),
+                            ),
                           ?action,
                         ],
                       ),
@@ -532,106 +567,83 @@ class DrillBoard extends StatelessWidget {
                           return Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Expanded(
-                                child: Center(
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      SizedBox(
-                                        height: previousHeight,
-                                        child: previous
-                                            ? Row(
-                                                children: [
-                                                  Expanded(
-                                                    child: Text(
-                                                      _settledLine(
-                                                        previousPrompt!,
-                                                        previousAnswer!,
-                                                      ),
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      style: Theme.of(
-                                                        context,
-                                                      ).textTheme.titleMedium,
-                                                    ),
-                                                  ),
-                                                  Icon(
-                                                    previousCorrect!
-                                                        ? Icons.check
-                                                        : Icons.close,
-                                                    color: previousCorrect!
-                                                        ? colors.success
-                                                        : colors.danger,
-                                                  ),
-                                                ],
-                                              )
-                                            : null,
-                                      ),
-                                      const SizedBox(height: AppSpace.s12),
-                                      if (progress != null) ...[
-                                        Text(
-                                          progress!,
-                                          textAlign: TextAlign.center,
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleMedium
-                                              ?.copyWith(color: colors.textMuted),
-                                        ),
-                                        const SizedBox(height: AppSpace.s8),
-                                      ],
-                                      SizedBox(
-                                        height: equationHeight,
-                                        child: Align(
-                                          alignment: Alignment.centerLeft,
-                                          child: EquationLine(
-                                            prompt: prompt,
-                                            value: value,
-                                            mark: mark,
-                                            showAnswer: showAnswer,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(height: AppSpace.s8),
-                                      SizedBox(
-                                        height: nextHeight,
-                                        child: nextPrompt == null
-                                            ? null
-                                            : Align(
-                                                alignment: Alignment.centerLeft,
-                                                child: Text(
-                                                  _settledLine(
-                                                    nextPrompt!,
-                                                    '( )',
-                                                  ),
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: Theme.of(context)
-                                                      .textTheme
-                                                      .bodyMedium
-                                                      ?.copyWith(
-                                                        color: colors.textMuted,
-                                                      ),
-                                                ),
+                              SizedBox(
+                                height: previousHeight,
+                                child: previous
+                                    ? Row(
+                                        children: [
+                                          Expanded(
+                                            child: MathText(
+                                              text: _answeredLine(
+                                                previousPrompt!,
+                                                previousAnswer!,
                                               ),
-                                      ),
-                                    ],
+                                              style: Theme.of(
+                                                context,
+                                              ).textTheme.titleMedium,
+                                            ),
+                                          ),
+                                          Icon(
+                                            previousCorrect!
+                                                ? Icons.check
+                                                : Icons.close,
+                                            color: previousCorrect!
+                                                ? colors.success
+                                                : colors.danger,
+                                          ),
+                                        ],
+                                      )
+                                    : null,
+                              ),
+                              const SizedBox(height: AppSpace.s12),
+                              SizedBox(
+                                height: equationHeight,
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: EquationLine(
+                                    prompt: prompt,
+                                    value: value,
+                                    mark: mark,
+                                    showAnswer: showAnswer,
                                   ),
                                 ),
                               ),
-                              if (detail != null)
-                                ConstrainedBox(
-                                  constraints: BoxConstraints(
-                                    maxHeight: space.maxHeight * 0.35,
-                                  ),
-                                  child: SingleChildScrollView(
-                                    clipBehavior: Clip.none,
-                                    child: detail,
-                                  ),
+                              const SizedBox(height: AppSpace.s8),
+                              SizedBox(
+                                height: nextHeight,
+                                child: nextPrompt == null
+                                    ? null
+                                    : Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: MathText(
+                                          text: _settledLine(
+                                            nextPrompt!,
+                                            '( )',
+                                          ),
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodyMedium
+                                              ?.copyWith(
+                                                color: colors.textMuted,
+                                              ),
+                                        ),
+                                      ),
+                              ),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    if (detail != null)
+                                      Flexible(
+                                        child: SingleChildScrollView(
+                                          child: detail,
+                                        ),
+                                      ),
+                                    ?entry,
+                                  ],
                                 ),
+                              ),
                             ],
                           );
                         },
@@ -656,11 +668,11 @@ class DrillBoard extends StatelessWidget {
     );
   }
 
-  double _previousHeight(double scale) => math.max(36.0, 32 * scale);
+  double _previousHeight(double scale) => 64 * scale;
 
-  double _equationHeight(double scale) => 48 * scale;
+  double _equationHeight(double scale) => 78 * scale;
 
-  double _nextHeight(double scale) => math.max(32.0, 28 * scale);
+  double _nextHeight(double scale) => 56 * scale;
 
   double _keyExtent({
     required double height,
@@ -676,6 +688,7 @@ class DrillBoard extends StatelessWidget {
         _equationHeight(scale) +
         AppSpace.s8 +
         _nextHeight(scale) +
+        (entry == null ? 0 : 56) +
         AppSpace.s16 +
         AppSpace.minTarget +
         AppSpace.s8;
@@ -687,6 +700,15 @@ class DrillBoard extends StatelessWidget {
   static String _settledLine(String prompt, String blank) {
     final equals = prompt.contains('=') ? '' : ' = ';
     return '$prompt$equals$blank';
+  }
+
+  /// Puts the typed result in the blank. A `?` is the blank; otherwise the
+  /// result follows a new equals sign. An answer is never glued onto a
+  /// number that is already on the right of `=`.
+  static String _answeredLine(String prompt, String answer) {
+    if (prompt.contains('?')) return prompt.replaceFirst('?', answer);
+    if (prompt.contains('=')) return prompt;
+    return '$prompt = $answer';
   }
 }
 
@@ -777,7 +799,9 @@ class _AnswerEntryState extends State<AnswerEntry> {
             Row(
               children: [
                 modeButton(
-                  icon: handwriting ? Icons.onetwothree_outlined : Icons.onetwothree,
+                  icon: handwriting
+                      ? Icons.onetwothree_outlined
+                      : Icons.onetwothree,
                   tooltip: t.numbers,
                   selected: !handwriting,
                   onTap: () => setState(() => answerByHandwriting = false),
@@ -818,6 +842,7 @@ class _AnswerEntryState extends State<AnswerEntry> {
             else
               Keypad(
                 enabled: widget.enabled,
+                fraction: fractionResult(widget.prompt),
                 onKey: widget.onKey,
                 onSubmit: widget.onSubmit,
                 keyExtent: keyExtent,
@@ -825,6 +850,92 @@ class _AnswerEntryState extends State<AnswerEntry> {
           ],
         ),
       ),
+    );
+  }
+}
+
+final _fractionToken = RegExp(r'(\d+)/(\d+)');
+
+/// Renders `1/2` as a numerator, a bar, and a denominator.
+class MathText extends StatelessWidget {
+  const MathText({super.key, required this.text, this.style});
+
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final matches = _fractionToken.allMatches(text).toList();
+    if (matches.isEmpty) {
+      return Text(text, maxLines: 1, softWrap: false, style: style);
+    }
+    final children = <Widget>[];
+    var start = 0;
+    for (final match in matches) {
+      if (match.start > start) {
+        children.add(
+          Text(
+            text.substring(start, match.start),
+            maxLines: 1,
+            softWrap: false,
+            style: style,
+          ),
+        );
+      }
+      children.add(
+        _StackedFraction(
+          numerator: match.group(1)!,
+          denominator: match.group(2)!,
+          style: style,
+        ),
+      );
+      start = match.end;
+    }
+    if (start < text.length) {
+      children.add(
+        Text(text.substring(start), maxLines: 1, softWrap: false, style: style),
+      );
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: children,
+    );
+  }
+}
+
+class _StackedFraction extends StatelessWidget {
+  const _StackedFraction({
+    required this.numerator,
+    required this.denominator,
+    required this.style,
+  });
+
+  final String numerator;
+  final String denominator;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final base = style ?? DefaultTextStyle.of(context).style;
+    final size = (base.fontSize ?? 16) * 0.62;
+    final number = base.copyWith(fontSize: size, height: 1);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(numerator, style: number),
+        const SizedBox(height: 1),
+        Container(
+          height: math.max(2, size * 0.08),
+          width: math.max(
+            size,
+            size * 0.62 * math.max(numerator.length, denominator.length),
+          ),
+          color: number.color,
+        ),
+        const SizedBox(height: 1),
+        Text(denominator, style: number),
+      ],
     );
   }
 }
@@ -847,29 +958,20 @@ class EquationLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = Theme.of(context).textTheme.displaySmall;
     if (!showAnswer) {
-      return Text(
-        prompt,
-        maxLines: 1,
-        softWrap: false,
-        overflow: TextOverflow.ellipsis,
-        style: style,
-      );
+      return MathText(text: prompt, style: style);
     }
     final showEquals = prompt.isNotEmpty && !prompt.contains('=');
-    return _BleedRight(
-      extra: AppSpace.s16,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          return SizedBox(
-            width: constraints.maxWidth,
-            child: _fittedEquation(
-              maxWidth: constraints.maxWidth,
-              style: style,
-              showEquals: showEquals,
-            ),
-          );
-        },
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SizedBox(
+          width: constraints.maxWidth,
+          child: _fittedEquation(
+            maxWidth: constraints.maxWidth,
+            style: style,
+            showEquals: showEquals,
+          ),
+        );
+      },
     );
   }
 
@@ -895,7 +997,7 @@ class EquationLine extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Text(prompt, style: fitted, maxLines: 1, softWrap: false),
+        MathText(text: prompt, style: fitted),
         if (showEquals) ...[
           const SizedBox(width: AppSpace.s8),
           Text('=', style: fitted),
@@ -936,74 +1038,25 @@ double _textWidth(String text, TextStyle style) {
   return width;
 }
 
-class _BleedRight extends SingleChildRenderObjectWidget {
-  const _BleedRight({required this.extra, required super.child});
-
-  final double extra;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderBleedRight(extra);
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderBleedRight renderObject,
-  ) {
-    renderObject.extra = extra;
-  }
-}
-
-class _RenderBleedRight extends RenderShiftedBox {
-  _RenderBleedRight(this._extra) : super(null);
-
-  double _extra;
-
-  double get extra => _extra;
-
-  set extra(double value) {
-    if (_extra == value) return;
-    _extra = value;
-    markNeedsLayout();
-  }
-
-  BoxConstraints _childConstraints(BoxConstraints constraints) {
-    return BoxConstraints(
-      minWidth: 0,
-      maxWidth: constraints.maxWidth + extra,
-      minHeight: 0,
-      maxHeight: constraints.maxHeight,
+Widget _answerBody(String value, TextStyle? style) {
+  final slash = value.indexOf('/');
+  if (slash <= 0) {
+    return Text(
+      value,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.clip,
+      textAlign: TextAlign.center,
+      style: style,
     );
   }
-
-  @override
-  void performLayout() {
-    final child = this.child;
-    if (child == null) {
-      size = constraints.smallest;
-      return;
-    }
-    child.layout(_childConstraints(constraints), parentUsesSize: true);
-    size = constraints.constrain(
-      Size(math.max(0, child.size.width - extra), child.size.height),
-    );
-  }
-
-  @override
-  Size computeDryLayout(BoxConstraints constraints) {
-    final child = this.child;
-    if (child == null) return constraints.smallest;
-    final childSize = child.getDryLayout(_childConstraints(constraints));
-    return constraints.constrain(
-      Size(math.max(0, childSize.width - extra), childSize.height),
-    );
-  }
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    final child = this.child;
-    if (child != null) context.paintChild(child, offset);
-  }
+  return Center(
+    child: _StackedFraction(
+      numerator: value.substring(0, slash),
+      denominator: value.substring(slash + 1),
+      style: style,
+    ),
+  );
 }
 
 class AnswerReadout extends StatelessWidget {
@@ -1030,16 +1083,7 @@ class AnswerReadout extends StatelessWidget {
       child: Row(
         children: [
           Text('(', style: textStyle),
-          Expanded(
-            child: Text(
-              value,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.clip,
-              textAlign: TextAlign.center,
-              style: textStyle,
-            ),
-          ),
+          Expanded(child: _answerBody(value, textStyle)),
           Text(')', style: textStyle),
         ],
       ),

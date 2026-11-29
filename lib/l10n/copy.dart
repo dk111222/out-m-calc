@@ -90,12 +90,13 @@ class Copy {
       pick('登录后才能添加孩子。', 'Sign in to add a learner.');
   String get back => pick('返回', 'Back');
   String get name => pick('名字', 'Name');
-  String get guestNameHint =>
-      pick('留空则显示“访客”。', 'Leave this blank to use Guest.');
-  String get learnerNameHint =>
-      pick('留空则使用“学员”加编号。', 'Leave this blank to use Learner and a number.');
+  String get enterName => pick('输入姓名', 'Enter a name');
   String get gradeWord => pick('年级', 'Grade');
   String get avatarWord => pick('头像', 'Picture');
+  String get chooseAvatar => pick('选择头像', 'Choose a picture');
+  String get photoAlbum => pick('相册', 'Album');
+  String get photoNotSaved =>
+      pick('这张照片没能保存。再试一次。', 'The photo could not be saved. Try again.');
   String get kidAvatars => pick('孩子', 'Kids');
   String get animalAvatars => pick('动物', 'Animals');
   String get save => pick('保存', 'Save');
@@ -107,21 +108,85 @@ class Copy {
   String get learnATrick => pick('学一个技巧', 'Learn a trick');
   String get speedDrill => pick('速算训练', 'Speed drill');
   String guestPrefix(String rest) => pick('访客 · $rest', 'Guest · $rest');
-  String dayStreak(int count) => pick('$count 天连续', '$count day streak');
+  String dayStreak(int count) => pick('连续 $count 天', '$count day streak');
   String get assign => pick('布置', 'Assign');
   String get report => pick('报告', 'Report');
+  String get practiceRecords => pick('练习记录', 'Practice');
+  String get noRecentTraining =>
+      pick('近30天暂无练习记录', 'No practice in the last 30 days.');
+  String get weeklyReport => pick('周报', 'Week');
+  String get monthlyReport => pick('月报', 'Month');
+  String get reportDays => pick('练习天数', 'Days');
+  String get reportProblems => pick('题数', 'Problems');
+  String get reportAccuracy => pick('正确率', 'Correct');
+  String periodQuiet(bool month) => month
+      ? pick('这个月没有练习', 'No practice this month')
+      : pick('这周没有练习', 'No practice this week');
+  String get trainingItemDetail => pick('本次练习详情', 'This practice');
+  String get close => pick('关闭', 'Close');
+  String trainingSummary({
+    required bool today,
+    required int groups,
+    required int questions,
+    required int accuracy,
+    required String duration,
+  }) {
+    final when = today ? '今日' : '当天';
+    return pick(
+      '$when共完成 $groups 组练习，总题数：$questions 题，平均正确率：$accuracy%，总用时：$duration',
+      '$groups sessions, $questions problems, $accuracy% correct, $duration.',
+    );
+  }
+
+  String trainingCount(int count) => pick('$count 题', '$count problems');
+  String trainingRate(int percent) =>
+      pick('正确率 $percent%', '$percent% correct');
+  String formatDuration(int milliseconds) {
+    final total = milliseconds <= 0 ? 0 : (milliseconds / 1000).round();
+    final minutes = total ~/ 60;
+    final seconds = (total % 60).toString().padLeft(2, '0');
+    return pick('$minutes分$seconds秒', '$minutes min $seconds sec');
+  }
+
   String get trainingStatus => pick('训练情况', 'Training');
   String get learningStage => pick('学习阶段', 'Stage');
   String get trickLibrary => pick('技巧库', 'Trick library');
   String get addLearnerFirst => pick('请先添加孩子。', 'Add a learner first.');
+  String get addChildGuide => pick('请先添加孩子', 'Add a child first');
   String get todayPractice => pick('今天的练习', 'Today\'s practice');
   String get skipKept =>
       pick('本周用过一次保留连续天数。', 'This week\'s skip kept the streak.');
   String get streakReset => pick('连续天数已重新开始。', 'The streak started over.');
   String get continueLabel => pick('继续', 'Continue');
   String get mathTricks => pick('速算技巧', 'Math Tricks');
+  String get allTricks => pick('全部技巧', 'All tricks');
   String get facts => pick('口算', 'Facts');
   String get wrongProblems => pick('错题集', 'Mistake book');
+  String get errorEmpty => pick('太棒啦，没有错题🎉', 'Nice work, no mistakes.');
+  String get markMastered => pick('标记已掌握', 'Mark as learned');
+  String get deleteThisWrong => pick('删除这条错题', 'Delete this mistake');
+  String get batchManage => pick('管理', 'Manage');
+  String get batchDone => pick('完成', 'Done');
+  String get redoAll => pick('重做', 'Redo');
+  String get wrongTotal => pick('错题总数', 'Mistakes');
+  String get redoCorrect => pick('重做正确', 'Fixed');
+  String get stillOpen => pick('仍未掌握', 'Still open');
+  String get wrongRate => pick('错题正确率', 'Fixed rate');
+  String get fixedOverTotal => pick('已订正/总数', 'Fixed / total');
+  String get correctionRate => pick('订正率', 'Fixed rate');
+  String get last7Days => pick('最近7天', 'Last 7 days');
+  String get last30Days => pick('最近30天', 'Last 30 days');
+  String get allTime => pick('全部', 'All');
+  String get filterTitle => pick('筛选', 'Filter');
+  String get errorStatus => pick('错题状态', 'Status');
+  String get errorTime => pick('时间', 'Time');
+  String get masteredTag => pick('已掌握', 'Learned');
+  String get openTag => pick('待订正', 'To fix');
+  String get correctedTag => pick('已订正', 'Corrected');
+  String get wrongSource => pick('来源', 'From');
+  String get deleteWrongAsk => pick('删除这条错题？', 'Delete this mistake?');
+  String get deleteWrongsAsk =>
+      pick('删除选中的错题？', 'Delete the selected mistakes?');
   String todayTask(String task) => pick('今日：$task', 'Today: $task');
   String get dailyPractice => pick('每日一练', 'Daily practice');
   String get tenProblems =>
@@ -151,6 +216,18 @@ class Copy {
   String get submit => pick('提交', 'Submit');
   String get yourAnswer => pick('你的答案', 'Your answer');
   String get delete => pick('删除', 'Delete');
+  String get deleteLearnerAsk => pick('移除孩子信息', 'Remove this child');
+  String removeChildQuestion(String name) =>
+      pick('确定要移除【$name】信息吗？', 'Remove $name?');
+  String get deleteLearnerBody => pick(
+    '删除后该孩子所有速算练习记录、错题、训练汇总数据都会永久清除，无法恢复。',
+    'Practice, missed problems, and training summaries for this child are cleared from this device and cannot be brought back.',
+  );
+  String get removeChildAction => pick('移除', 'Remove');
+  String get removeChildDone =>
+      pick('已成功移除孩子信息', 'This child has been removed.');
+  String get deleteLearnerCode =>
+      pick('输入家长密码以删除这个孩子。', 'Enter the parent code to delete this child.');
   String get numbers => pick('数字', 'Numbers');
   String get handwriting => pick('手写', 'Handwriting');
   String get numbersMark => '123';
@@ -231,6 +308,7 @@ class Copy {
   String get notSignedInTitle => pick('未登录', 'Not signed in');
   String get signIn => pick('登录', 'Sign in');
   String get signOut => pick('退出登录', 'Sign out');
+  String get switchAccount => pick('切换账号', 'Switch account');
   String get signOutBody => pick(
     '退出后可以再次登录。练习会留在这台设备上。',
     'You can sign in again. Practice stays on this device.',
@@ -240,6 +318,10 @@ class Copy {
   String get familyReport => pick('查看报告', 'View report');
   String get familyReportTitle => pick('孩子们汇总报告', 'Children\'s summary');
   String get accountSettings => pick('账号设置', 'Account');
+  String get accountDetail => pick('账号详情', 'Account');
+  String get accountWord => pick('账号', 'Account');
+  String accountNameWrap(String name) => pick('($name)', ' ($name)');
+  String get vipLabel => pick('VIP', 'VIP');
   String get notificationSettings => pick('通知设置', 'Notifications');
   String get aboutUs => pick('关于我们', 'About');
   String get editAvatar => pick('编辑头像', 'Edit photo');
@@ -268,16 +350,11 @@ class Copy {
 
   String learnerLimitMessage(String? provider) {
     if (provider == 'guest') {
-      return pick(
-        '游客账号最多添加1名孩子，请使用Apple/Google登录解锁更多名额',
-        'A guest account can add one child. Sign in with Apple or Google to add more.',
-      );
+      return pick('游客账号最多添加3名孩子', 'A guest account can add up to 3 children.');
     }
-    return pick(
-      '已达到孩子数量上限（最多3名）',
-      'This account can add up to 3 children.',
-    );
+    return pick('已达到孩子数量上限（最多3名）', 'This account can add up to 3 children.');
   }
+
   String get closeAccount => pick('注销账户', 'Delete account');
   String get signedInLabel => pick('已登录', 'Signed in');
   String get chooseSignIn => pick('登录方式', 'Sign-in method');
@@ -298,6 +375,11 @@ class Copy {
     'Wrong-problem practice needs a parent sign-in. Android uses Google. iPhone uses Apple. The sign-in stays on this device.',
   );
   String get parentCode => pick('家长密码', 'Parent code');
+  String get parentCodeDigits => pick('请输入四位数字。', 'Enter four digits.');
+  String get parentCodeWrong =>
+      pick('家长密码不正确。', 'That parent code is not right.');
+  String parentCodeWait(int seconds) =>
+      pick('$seconds 秒后再试。', 'Try again in $seconds seconds.');
   String get takePhoto => pick('拍照', 'Take a photo');
   String get choosePhoto => pick('从相册选择', 'Choose a photo');
   String get confirmRegion => pick('确认', 'Confirm');

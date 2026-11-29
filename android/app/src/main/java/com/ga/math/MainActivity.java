@@ -1,6 +1,7 @@
-package app.stepmath.stepmath;
+package com.ga.math;
 
 import android.content.Context;
+import android.os.Build;
 import android.os.Bundle;
 import androidx.annotation.NonNull;
 import io.flutter.embedding.android.FlutterActivity;
@@ -11,6 +12,13 @@ import io.flutter.plugin.common.MethodChannel;
 public class MainActivity extends FlutterActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // This phone leaves the Android 12 splash window on top (it stays the
+        // obscuring window) when the icon exit animation does not finish.
+        // That window takes every touch, so the phone looks frozen. Take the
+        // exit over before the window is drawn and remove it with no animation.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            getSplashScreen().setOnExitAnimationListener(view -> view.remove());
+        }
         super.onCreate(savedInstanceState);
         // Keep the launch color behind Flutter so the handoff is not a white flash.
         getWindow().setBackgroundDrawableResource(R.drawable.launch_background);
