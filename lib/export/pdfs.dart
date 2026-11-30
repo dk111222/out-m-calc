@@ -244,3 +244,71 @@ Future<Uint8List> buildMistakePdf({
   );
   return doc.save();
 }
+
+/// A practice prompt as it should appear on the sheet. Prompts that already
+/// contain an equals sign stay as written.
+List<String> practicePdfLines(List<String> prompts) {
+  return [
+    for (final prompt in prompts)
+      prompt.contains('=') ? prompt.trim() : '${prompt.trim()} =',
+  ];
+}
+
+/// Letter PDF of every problem in the current practice round. No dates.
+Future<Uint8List> buildPracticePdf({
+  required String title,
+  required String childName,
+  required List<String> prompts,
+  required ByteData regular,
+  required ByteData bold,
+  required ByteData cjk,
+}) async {
+  final base = pw.Font.ttf(regular);
+  final strong = pw.Font.ttf(bold);
+  final han = pw.Font.ttf(cjk);
+  final fallback = [han];
+  final lines = practicePdfLines(prompts);
+  final doc = pw.Document();
+  doc.addPage(
+    pw.MultiPage(
+      pageFormat: PdfPageFormat.letter,
+      margin: const pw.EdgeInsets.fromLTRB(48, 48, 48, 48),
+      theme: pw.ThemeData.withFont(
+        base: base,
+        bold: strong,
+        fontFallback: fallback,
+      ),
+      build: (context) => [
+        pw.Text(
+          title,
+          style: pw.TextStyle(
+            font: strong,
+            fontSize: 22,
+            fontFallback: fallback,
+          ),
+        ),
+        if (childName.isNotEmpty) ...[
+          pw.SizedBox(height: 6),
+          pw.Text(
+            childName,
+            style: pw.TextStyle(
+              font: strong,
+              fontSize: 16,
+              fontFallback: fallback,
+            ),
+          ),
+        ],
+        pw.SizedBox(height: 16),
+        for (var index = 0; index < lines.length; index++)
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(bottom: 10),
+            child: pw.Text(
+              '${index + 1}. ${lines[index]}',
+              style: pw.TextStyle(fontSize: 16, fontFallback: fallback),
+            ),
+          ),
+      ],
+    ),
+  );
+  return doc.save();
+}

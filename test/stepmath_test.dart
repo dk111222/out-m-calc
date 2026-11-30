@@ -2799,6 +2799,30 @@ void main() {
     expect(saved.contains('2026-11-20'), isFalse);
   });
 
+  test('practice pdf lists every problem in the round', () async {
+    final lines = practicePdfLines(['3 + 4', '8 − 3', '2 + ? = 5']);
+    expect(lines, ['3 + 4 =', '8 − 3 =', '2 + ? = 5']);
+    final sheet = lines.join('\n');
+    expect(sheet.contains('2026'), isFalse);
+
+    final regular = File(
+      'assets/fonts/SourceSans3-Regular.ttf',
+    ).readAsBytesSync();
+    final bold = File(
+      'assets/fonts/SourceSans3-Semibold.ttf',
+    ).readAsBytesSync();
+    final cjk = File('assets/fonts/NotoSansSC-Regular.ttf').readAsBytesSync();
+    final bytes = await buildPracticePdf(
+      title: '每日一练',
+      childName: '小米',
+      prompts: ['3 + 4', '8 − 3', '2 + ? = 5'],
+      regular: ByteData.sublistView(regular),
+      bold: ByteData.sublistView(bold),
+      cjk: ByteData.sublistView(cjk),
+    );
+    expect(bytes.length, greaterThan(500));
+  });
+
   test('Gemini grade JSON keeps unknown answers out of true and false', () {
     const raw = '''
 ```json

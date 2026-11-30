@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:printing/printing.dart';
 
 import '../app/providers.dart';
 import '../app/theme.dart';
 import '../domain/core.dart';
+import '../domain/machines.dart';
+import '../export/pdfs.dart';
 import '../l10n/copy.dart';
 import '../ui/kit.dart';
 import 'speed_form.dart';
@@ -76,6 +80,60 @@ class SpeedRunPage extends ConsumerStatefulWidget {
 class _SpeedRunPageState extends ConsumerState<SpeedRunPage>
     with WidgetsBindingObserver {
   DateTime? _hidden;
+  var _exporting = false;
+
+  String _roundTitle(SpeedView view, Copy t) {
+    final daily =
+        view.recordType == 'daily' ||
+        (view.recordType.isEmpty && isDailyPractice(view.config, view.grade));
+    return daily ? t.dailyPractice : t.speedDrill;
+  }
+
+  Future<void> _exportPdf(SpeedView view) async {
+    if (_exporting || view.items.isEmpty || !mounted) return;
+    final t = Copy.of(context);
+    final childName = ref.read(appProvider).active?.displayName ?? '';
+    setState(() => _exporting = true);
+    try {
+      final regular = await rootBundle.load(
+        'assets/fonts/SourceSans3-Regular.ttf',
+      );
+      final bold = await rootBundle.load(
+        'assets/fonts/SourceSans3-Semibold.ttf',
+      );
+      final cjk = await rootBundle.load('assets/fonts/NotoSansSC-Regular.ttf');
+      final bytes = await buildPracticePdf(
+        title: _roundTitle(view, t),
+        childName: childName,
+        prompts: [for (final item in view.items) item.prompt],
+        regular: regular,
+        bold: bold,
+        cjk: cjk,
+      );
+      if (!mounted) return;
+      await Printing.layoutPdf(
+        onLayout: (_) async => bytes,
+        name: 'stepmath-practice.pdf',
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(t.exportPdfFailed)));
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  Widget _pdfButton(SpeedView view) {
+    return IconButton(
+      tooltip: Copy.of(context).exportPdf,
+      onPressed: _exporting || view.items.isEmpty
+          ? null
+          : () => _exportPdf(view),
+      icon: const Icon(Icons.picture_as_pdf_outlined),
+    );
+  }
 
   @override
   void initState() {
@@ -150,6 +208,7 @@ class _SpeedRunPageState extends ConsumerState<SpeedRunPage>
       return PageFrame(
         title: Copy.of(context).pick('暂停', 'Pause'),
         scroll: false,
+        actions: [_pdfButton(view)],
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -222,10 +281,16 @@ class _SpeedRunPageState extends ConsumerState<SpeedRunPage>
             onBack: leave,
             tally: '$done/$total',
             clock: clockLabel(view.elapsedMs),
-            action: IconButton(
-              tooltip: t.pick('暂停', 'Pause'),
-              onPressed: speed.pause,
-              icon: const Icon(Icons.pause),
+            action: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _pdfButton(view),
+                IconButton(
+                  tooltip: t.pick('暂停', 'Pause'),
+                  onPressed: speed.pause,
+                  icon: const Icon(Icons.pause),
+                ),
+              ],
             ),
             previousPrompt: finished ? null : view.previousPrompt,
             previousAnswer: finished ? null : view.previousAnswer,
