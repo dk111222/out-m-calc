@@ -38,6 +38,47 @@ class ChildGradeChip extends StatelessWidget {
   }
 }
 
+/// Compact identity row: portrait, name, and grade, vertically centered.
+class ChildIdentityBar extends StatelessWidget {
+  const ChildIdentityBar({
+    super.key,
+    required this.avatarId,
+    required this.name,
+    required this.gradeLabel,
+  });
+
+  final String avatarId;
+  final String name;
+  final String gradeLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final nameStyle = Theme.of(context).textTheme.titleMedium;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          ChildAvatar(id: avatarId, size: 40),
+          const SizedBox(width: AppSpace.s12),
+          Flexible(
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: nameStyle,
+            ),
+          ),
+          if (gradeLabel.isNotEmpty) ...[
+            const SizedBox(width: AppSpace.s8),
+            ChildGradeChip(label: gradeLabel),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 /// Name, then the grade chip. Shared by the home card and the mistake book.
 class ChildNameGrade extends StatelessWidget {
   const ChildNameGrade({
@@ -54,8 +95,7 @@ class ChildNameGrade extends StatelessWidget {
     final nameStyle = Theme.of(context).textTheme.titleMedium;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: CrossAxisAlignment.baseline,
-      textBaseline: TextBaseline.alphabetic,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Flexible(
           child: Text(
@@ -67,7 +107,7 @@ class ChildNameGrade extends StatelessWidget {
           ),
         ),
         if (gradeLabel.isNotEmpty) ...[
-          Text(' · ', style: nameStyle),
+          const SizedBox(width: AppSpace.s8),
           Flexible(child: ChildGradeChip(label: gradeLabel)),
         ],
       ],

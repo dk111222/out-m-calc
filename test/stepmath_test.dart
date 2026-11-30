@@ -13,6 +13,7 @@ import 'package:stepmath/pages/sign_in_page.dart';
 import 'package:stepmath/app/theme.dart';
 import 'package:stepmath/ui/add_child_guide.dart';
 import 'package:stepmath/ui/avatars.dart';
+import 'package:stepmath/ui/pinned_child_header.dart';
 import 'package:stepmath/ui/handwriting.dart';
 import 'package:stepmath/ui/kit.dart';
 import 'package:stepmath/ui/platform_prompt.dart';
@@ -25,6 +26,7 @@ import 'package:stepmath/domain/engine.dart';
 import 'package:stepmath/domain/machines.dart';
 import 'package:stepmath/app/gemini_grading_service.dart';
 import 'package:stepmath/domain/error_question.dart';
+import 'package:stepmath/domain/mistake_review.dart';
 import 'package:stepmath/domain/training_record.dart';
 
 void main() {
@@ -1316,8 +1318,16 @@ void main() {
     final headline = tester.widget<Text>(find.text("Let's practice math!"));
     expect(headline.textAlign, TextAlign.center);
     expect(find.text('Continue with Google'), findsOneWidget);
-    expect(find.text('Continue with Apple'), findsOneWidget);
+    expect(find.text('Continue with Apple'), findsNothing);
+    expect(find.text('or'), findsNothing);
     expect(find.text('Play as Guest'), findsOneWidget);
+    expect(
+      find.text(
+        'Every child\'s information stays on this device. '
+        'We do not collect any child\'s private information.',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Privacy Policy'), findsOneWidget);
     expect(find.text('Terms of Service'), findsOneWidget);
     expect(find.text('使用 Google 登录'), findsNothing);
@@ -1326,8 +1336,9 @@ void main() {
     await show(TargetPlatform.iOS);
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text("Let's practice math!"), findsOneWidget);
-    expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.text('Continue with Google'), findsNothing);
     expect(find.text('Continue with Apple'), findsOneWidget);
+    expect(find.text('or'), findsNothing);
     expect(find.text('Play as Guest'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -1780,7 +1791,7 @@ void main() {
     expect(taps, 1);
   });
 
-  testWidgets('mistake overview card puts the child above the counts', (
+  testWidgets('mistake overview card keeps identity in one row', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
@@ -1813,44 +1824,93 @@ void main() {
     final gradeDecoration = gradeBox.decoration as BoxDecoration;
     expect(gradeDecoration.color, const Color(0xFFFFE6D2));
     expect(gradeDecoration.borderRadius, BorderRadius.circular(AppSpace.rPill));
-    expect(find.text('已订正/总数'), findsOneWidget);
+    expect(find.text('Corrected / Total'), findsOneWidget);
     expect(find.text('4/20'), findsOneWidget);
     expect(find.text('20%'), findsOneWidget);
-    expect(find.text('订正率'), findsOneWidget);
+    expect(find.text('Accuracy Rate'), findsOneWidget);
     expect(
-      tester.getTopLeft(find.byType(ChildAvatar)).dy,
-      lessThan(tester.getTopLeft(find.text('小米')).dy),
+      tester.getCenter(find.byType(ChildAvatar)).dx,
+      lessThan(tester.getCenter(find.text('小米')).dx),
     );
     expect(
-      tester.getTopLeft(find.text('4/20')).dy,
-      lessThan(tester.getTopLeft(find.text('已订正/总数')).dy),
+      (tester.getCenter(find.byType(ChildAvatar)).dy -
+              tester.getCenter(find.text('小米')).dy)
+          .abs(),
+      lessThan(2),
     );
     expect(
-      tester.getTopLeft(find.text('20%')).dy,
-      lessThan(tester.getTopLeft(find.text('订正率')).dy),
+      tester.getCenter(find.text('小米')).dx,
+      lessThan(tester.getCenter(find.text('一年级')).dx),
+    );
+    expect(
+      tester.getTopLeft(find.text('Corrected / Total')).dy,
+      greaterThan(tester.getBottomLeft(find.text('小米')).dy),
     );
     final numberSize = tester.widget<Text>(find.text('4/20')).style?.fontSize;
-    final labelSize = tester.widget<Text>(find.text('已订正/总数')).style?.fontSize;
-    expect(numberSize, greaterThan(labelSize ?? 0));
+    final labelSize = tester
+        .widget<Text>(find.text('Corrected / Total'))
+        .style
+        ?.fontSize;
+    expect(numberSize, labelSize);
+    expect(numberSize, lessThan(nameStyle?.fontSize ?? 20));
     expect(
-      (tester.getBottomLeft(find.text('已订正/总数')).dy -
-              tester.getBottomLeft(find.text('订正率')).dy)
+      (tester.getCenter(find.text('Corrected / Total')).dy -
+              tester.getCenter(find.text('4/20')).dy)
           .abs(),
       lessThan(1),
     );
     expect(
-      (tester.getBottomLeft(find.text('4/20')).dy -
-              tester.getBottomLeft(find.text('20%')).dy)
+      (tester.getCenter(find.text('Accuracy Rate')).dy -
+              tester.getCenter(find.text('20%')).dy)
           .abs(),
       lessThan(1),
     );
     expect(
       tester.getCenter(find.text('4/20')).dx,
-      lessThan(tester.getCenter(find.text('20%')).dx),
+      lessThan(tester.getCenter(find.text('Accuracy Rate')).dx),
     );
     final portrait = tester.getSize(find.byType(Image));
-    expect(portrait.width, childPortraitSize);
-    expect(portrait.height, childPortraitSize);
+    expect(portrait.width, 40);
+    expect(portrait.height, 40);
+  });
+
+  testWidgets('a child card folds while the list scrolls and opens at the top', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: Scaffold(
+          body: PinnedChildHeader(
+            header: (collapsed) => ErrorOverviewCard(
+              collapsed: collapsed,
+              avatarId: 'sunny',
+              name: '小米',
+              gradeLabel: '一年级',
+              fixed: 4,
+              total: 20,
+              rate: 20,
+            ),
+            child: const SizedBox(height: 1600),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Corrected / Total'), findsOneWidget);
+    expect(find.text('小米'), findsOneWidget);
+    expect(find.text('一年级'), findsOneWidget);
+    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    expect(find.text('小米'), findsOneWidget);
+    expect(find.text('一年级'), findsOneWidget);
+    expect(find.byType(ChildAvatar), findsOneWidget);
+    expect(find.text('Corrected / Total'), findsNothing);
+    tester.state<ScrollableState>(find.byType(Scrollable)).position.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(find.text('Corrected / Total'), findsOneWidget);
+    expect(find.text('小米'), findsOneWidget);
   });
 
   testWidgets('a stretched column cannot flatten a child portrait', (
@@ -1937,6 +1997,97 @@ void main() {
     );
     expect(find.text('已订正'), findsOneWidget);
     expect(find.text('待订正'), findsNothing);
+  });
+
+  test('a missed sum counts up and a missed difference counts back', () {
+    final sum = mistakeReview('13 + 2', '15');
+    expect(sum.equation, '13 + 2 = ?');
+    expect(sum.steps, [
+      'Step 1: Start at 13, count up 2 numbers: 14, 15.',
+      'Step 2: 13 plus 2 equals 15.',
+    ]);
+    final difference = mistakeReview('8 − 3', '5');
+    expect(difference.equation, '8 − 3 = ?');
+    expect(difference.steps, [
+      'Step 1: Start at 8, count back 3 numbers: 7, 6, 5.',
+      'Step 2: 8 minus 3 equals 5.',
+    ]);
+    final missing = mistakeReview('8 + ? = 13', '5');
+    expect(missing.equation, '8 + ? = 13');
+    expect(missing.steps.first, contains('count up 5 numbers: 9, 10, 11, 12, 13.'));
+    expect(missing.steps.last, 'Step 2: 8 plus 5 equals 13.');
+  });
+
+  testWidgets('a wrong-answer review explains the count', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: Scaffold(
+          body: ErrorItemDetailDialog(
+            item: ErrorQuestion(
+              id: 'm1',
+              childId: 'c1',
+              childName: 'Mia',
+              question: '13 + 2',
+              userAnswer: '14',
+              rightAnswer: '15',
+              practiceType: 'speed',
+              practiceTime: DateTime.utc(2026, 1, 1),
+              isMastered: false,
+              practiceId: 'p1',
+              trickId: 'k-count-on',
+              stepsJson: '[]',
+            ),
+            onMastered: () {},
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Wrong Answer Review'), findsOneWidget);
+    expect(find.text('13 + 2 = ?'), findsOneWidget);
+    expect(find.text('Your Answer'), findsOneWidget);
+    expect(find.text('14'), findsOneWidget);
+    expect(find.text('Correct Answer'), findsOneWidget);
+    expect(find.text('15'), findsOneWidget);
+    expect(
+      find.text('Step 1: Start at 13, count up 2 numbers: 14, 15.'),
+      findsOneWidget,
+    );
+    expect(find.text('Step 2: 13 plus 2 equals 15.'), findsOneWidget);
+    expect(find.text('Close'), findsOneWidget);
+    expect(find.text('Mark as Mastered'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Wrong Answer Review')).dy,
+      lessThan(tester.getTopLeft(find.text('13 + 2 = ?')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('13 + 2 = ?')).dy,
+      lessThan(tester.getTopLeft(find.text('Your Answer')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('Your Answer')).dy,
+      lessThan(tester.getTopLeft(find.text('14')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('Your Answer')).dy,
+      lessThan(tester.getTopLeft(find.text('Correct Answer')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('Correct Answer')).dy,
+      lessThan(
+        tester
+            .getTopLeft(
+              find.text('Step 1: Start at 13, count up 2 numbers: 14, 15.'),
+            )
+            .dy,
+      ),
+    );
+    expect(
+      tester.getCenter(find.text('Close')).dx,
+      lessThan(tester.getCenter(find.text('Mark as Mastered')).dx),
+    );
   });
 
   testWidgets('a finished question keeps its original stem', (tester) async {
@@ -2129,7 +2280,7 @@ void main() {
     expect(choice?.saveWrongs, isTrue);
   });
 
-  testWidgets('remaining count and clock sit above the keypad', (tester) async {
+  testWidgets('done count and clock sit above the keypad', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(

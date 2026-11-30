@@ -18,6 +18,7 @@ import '../ui/avatars.dart';
 import '../ui/delete_child_dialog.dart';
 import '../ui/home_child_photo_grade_button.dart';
 import '../ui/kit.dart';
+import '../ui/pinned_child_header.dart';
 import '../ui/platform_prompt.dart';
 import 'avatar_crop_page.dart';
 import 'speed_form.dart';
@@ -658,70 +659,76 @@ class ChildHomePage extends ConsumerWidget {
     return PageFrame(
       title: t.todayPractice,
       banner: app.banner,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _LearnerHomeCard(
-            learnerId: learner.id,
-            avatarId: learner.avatar,
-            name: learner.displayName,
-            gradeLabel: t.grade(learner.grade),
-            streakLabel: t.dayStreak(learner.streakCount),
-            streakNotice: learner.streakNotice == 'held'
-                ? t.skipKept
-                : learner.streakNotice == 'reset'
-                ? t.streakReset
-                : null,
-            onTraining: () => context.go('/training/${app.clock.today}'),
-            onWrongBook: () => context.go('/review'),
-          ),
-          const SizedBox(height: AppSpace.s16),
-          _DailyPracticeCard(
-            tally: app.todayDaily,
-            stars: app.todayDailyStars,
-            onPressed: () => _startDaily(context, ref, learner.grade),
-          ),
-          const SizedBox(height: AppSpace.s16),
-          _SpeedHomeCard(
-            level: learner.grade,
-            initial: speedForLevel(speedDefault(learner.grade), learner.grade),
-            onStart: (config) => _openSpeed(context, ref, config),
-          ),
-          const SizedBox(height: AppSpace.s16),
-          _TrainingCard(
-            fill: colors.butter,
-            children: [
-              _SectionLabel(
-                title: t.mathTricks,
-                color: Color.lerp(colors.butter, colors.warning, 0.18),
-                mark: true,
-                onPressed: () => context.go('/tricks'),
+      scroll: false,
+      body: PinnedChildHeader(
+        header: (collapsed) => _LearnerHomeCard(
+          collapsed: collapsed,
+          learnerId: learner.id,
+          avatarId: learner.avatar,
+          name: learner.displayName,
+          gradeLabel: t.grade(learner.grade),
+          streakLabel: t.dayStreak(learner.streakCount),
+          streakNotice: learner.streakNotice == 'held'
+              ? t.skipKept
+              : learner.streakNotice == 'reset'
+              ? t.streakReset
+              : null,
+          onTraining: () => context.go('/training/${app.clock.today}'),
+          onWrongBook: () => context.go('/review'),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _DailyPracticeCard(
+              tally: app.todayDaily,
+              stars: app.todayDailyStars,
+              onPressed: () => _startDaily(context, ref, learner.grade),
+            ),
+            const SizedBox(height: AppSpace.s16),
+            _SpeedHomeCard(
+              level: learner.grade,
+              initial: speedForLevel(
+                speedDefault(learner.grade),
+                learner.grade,
               ),
-              for (final trick in mine)
-                _PracticeRow(
-                  title: localizeTrick(trick, t).title,
-                  caption: trick.example.prompt,
-                  onPressed: () => context.go('/tricks/${trick.id}'),
+              onStart: (config) => _openSpeed(context, ref, config),
+            ),
+            const SizedBox(height: AppSpace.s16),
+            _TrainingCard(
+              fill: colors.butter,
+              children: [
+                _SectionLabel(
+                  title: t.mathTricks,
+                  color: Color.lerp(colors.butter, colors.warning, 0.18),
+                  mark: true,
+                  onPressed: () => context.go('/tricks'),
                 ),
-            ],
-          ),
-          const SizedBox(height: AppSpace.s16),
-          _TrainingCard(
-            children: [
-              _SectionLabel(
-                title: t.facts,
-                color: colors.accent,
-                onPressed: () => context.go('/tricks?tab=facts'),
-              ),
-              for (final drill in drills)
-                _PracticeRow(
-                  title: t.factTitle(drill.title),
-                  caption: drill.sample,
-                  onPressed: () => _startDrill(context, ref, drill),
+                for (final trick in mine)
+                  _PracticeRow(
+                    title: localizeTrick(trick, t).title,
+                    caption: trick.example.prompt,
+                    onPressed: () => context.go('/tricks/${trick.id}'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.s16),
+            _TrainingCard(
+              children: [
+                _SectionLabel(
+                  title: t.facts,
+                  color: colors.accent,
+                  onPressed: () => context.go('/tricks?tab=facts'),
                 ),
-            ],
-          ),
-        ],
+                for (final drill in drills)
+                  _PracticeRow(
+                    title: t.factTitle(drill.title),
+                    caption: drill.sample,
+                    onPressed: () => _startDrill(context, ref, drill),
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -775,6 +782,7 @@ class _LearnerHomeCard extends StatelessWidget {
     required this.onTraining,
     required this.onWrongBook,
     this.streakNotice,
+    this.collapsed = false,
   });
 
   final String learnerId;
@@ -785,12 +793,13 @@ class _LearnerHomeCard extends StatelessWidget {
   final String? streakNotice;
   final VoidCallback onTraining;
   final VoidCallback onWrongBook;
+  final bool collapsed;
 
   @override
   Widget build(BuildContext context) {
-    final t = Copy.of(context);
     final colors = AppColors.of(context);
     final theme = Theme.of(context);
+    final reduce = MediaQuery.disableAnimationsOf(context);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.surface,
@@ -798,74 +807,86 @@ class _LearnerHomeCard extends StatelessWidget {
         border: Border.all(color: colors.border),
         boxShadow: colors.cardShadow,
       ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ChildAvatar(id: avatarId, size: childPortraitSize),
-            const SizedBox(height: AppSpace.s12),
-            ChildNameGrade(name: name, gradeLabel: gradeLabel),
-            const SizedBox(height: AppSpace.s8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.local_fire_department_rounded,
-                  size: 18,
-                  color: colors.warning,
-                ),
-                const SizedBox(width: 2),
-                Text(
-                  streakLabel,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.text,
-                  ),
-                ),
-              ],
-            ),
-            if (streakNotice != null) ...[
-              const SizedBox(height: AppSpace.s8),
-              Text(
-                streakNotice!,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.warning,
+      child: AnimatedSize(
+        duration: reduce ? Duration.zero : const Duration(milliseconds: 280),
+        curve: Curves.easeInOut,
+        alignment: Alignment.topCenter,
+        child: collapsed
+            ? ChildIdentityBar(
+                avatarId: avatarId,
+                name: name,
+                gradeLabel: gradeLabel,
+              )
+            : Padding(
+                padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ChildAvatar(id: avatarId, size: childPortraitSize),
+                    const SizedBox(height: AppSpace.s12),
+                    ChildNameGrade(name: name, gradeLabel: gradeLabel),
+                    const SizedBox(height: AppSpace.s8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.local_fire_department_rounded,
+                          size: 18,
+                          color: colors.warning,
+                        ),
+                        const SizedBox(width: 2),
+                        Text(
+                          streakLabel,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.text,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (streakNotice != null) ...[
+                      const SizedBox(height: AppSpace.s8),
+                      Text(
+                        streakNotice!,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.warning,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: AppSpace.s16),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.sunken,
+                        borderRadius: BorderRadius.circular(AppSpace.rMd),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _LearnerHomeAction(
+                              icon: Icons.schedule_rounded,
+                              label: 'Records',
+                              onPressed: onTraining,
+                            ),
+                          ),
+                          Expanded(
+                            child: _LearnerHomeAction(
+                              icon: Icons.menu_book_rounded,
+                              label: 'Mistakes',
+                              onPressed: onWrongBook,
+                            ),
+                          ),
+                          Expanded(
+                            child: HomeChildPhotoGradeButton(
+                              learnerId: learnerId,
+                              compact: true,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-            const SizedBox(height: AppSpace.s16),
-            Row(
-              children: [
-                Expanded(
-                  child: _LearnerHomeAction(
-                    fill: colors.sky,
-                    icon: Icons.schedule_rounded,
-                    label: t.practiceRecords,
-                    onPressed: onTraining,
-                  ),
-                ),
-                const SizedBox(width: AppSpace.s8),
-                Expanded(
-                  child: _LearnerHomeAction(
-                    fill: colors.peach,
-                    icon: Icons.menu_book_rounded,
-                    label: t.wrongProblems,
-                    onPressed: onWrongBook,
-                  ),
-                ),
-                const SizedBox(width: AppSpace.s8),
-                Expanded(
-                  child: HomeChildPhotoGradeButton(
-                    learnerId: learnerId,
-                    compact: true,
-                    fill: colors.butter,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -873,13 +894,11 @@ class _LearnerHomeCard extends StatelessWidget {
 
 class _LearnerHomeAction extends StatelessWidget {
   const _LearnerHomeAction({
-    required this.fill,
     required this.icon,
     required this.label,
     required this.onPressed,
   });
 
-  final Color fill;
   final IconData icon;
   final String label;
   final VoidCallback onPressed;
@@ -887,34 +906,27 @@ class _LearnerHomeAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final radius = BorderRadius.circular(AppSpace.rPill);
-    return Material(
-      color: fill,
-      borderRadius: radius,
-      child: InkWell(
-        onTap: onPressed,
-        borderRadius: radius,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            vertical: AppSpace.s12,
-            horizontal: AppSpace.s4,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 22, color: colors.accentInk),
-              const SizedBox(height: AppSpace.s4),
-              Text(
+    return InkWell(
+      onTap: onPressed,
+      borderRadius: BorderRadius.circular(AppSpace.rMd),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 16, color: colors.accentInk),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
                 label,
-                textAlign: TextAlign.center,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(
                   context,
                 ).textTheme.labelSmall?.copyWith(color: colors.text),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -1311,7 +1323,7 @@ class _SpeedHomeCardState extends State<_SpeedHomeCard> {
     final theme = Theme.of(context);
     final summary = _config.summary(language: t.language);
     final examples = speedExamplePrompts(_config, widget.level);
-    final chipFills = [colors.peach, colors.butter, colors.accent];
+    final example = examples.isEmpty ? null : examples.first;
     final radius = BorderRadius.circular(AppSpace.rLg);
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -1325,7 +1337,12 @@ class _SpeedHomeCardState extends State<_SpeedHomeCard> {
         child: InkWell(
           onTap: () => widget.onStart(_config),
           child: Padding(
-            padding: const EdgeInsets.all(AppSpace.s16),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.s24,
+              AppSpace.s24,
+              AppSpace.s12,
+              AppSpace.s24,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1359,34 +1376,39 @@ class _SpeedHomeCardState extends State<_SpeedHomeCard> {
                     ),
                   ],
                 ),
-                const SizedBox(height: AppSpace.s12),
+                const SizedBox(height: AppSpace.s16),
                 Text(summary, style: theme.textTheme.bodyMedium),
-                const SizedBox(height: AppSpace.s12),
-                Wrap(
-                  spacing: AppSpace.s8,
-                  runSpacing: AppSpace.s8,
-                  children: [
-                    for (var i = 0; i < examples.length; i++)
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: chipFills[i % chipFills.length],
-                          borderRadius: BorderRadius.circular(AppSpace.rMd),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpace.s12,
-                            vertical: AppSpace.s8,
-                          ),
-                          child: MathText(
-                            text: examples[i],
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
+                if (example != null) ...[
+                  const SizedBox(height: AppSpace.s24),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: MathText(
+                          text: example,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.textMuted,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ),
-                  ],
-                ),
+                      const SizedBox(width: AppSpace.s12),
+                      Text(
+                        'Start',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.accentInk,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpace.s4),
+                      Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 18,
+                        color: colors.accentInk,
+                      ),
+                      const SizedBox(width: AppSpace.s12),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),

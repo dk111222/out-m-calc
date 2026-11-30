@@ -565,7 +565,7 @@ class PracticePage extends ConsumerWidget {
         : null;
     final stepping = !finished && view.showingSteps;
     final total = view.items.length;
-    final left = finished ? 0 : (total - view.index).clamp(0, total);
+    final done = view.index.clamp(0, total);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) => _leave(context, ref, didPop),
@@ -581,7 +581,7 @@ class PracticePage extends ConsumerWidget {
           child: DrillBoard(
             title: title,
             onBack: () => _leave(context, ref, false),
-            tally: '$left/$total',
+            tally: '$done/$total',
             clock: clockLabel(view.elapsedMs),
             previousPrompt: finished ? null : view.previousPrompt,
             previousAnswer: finished ? null : view.previousAnswer,

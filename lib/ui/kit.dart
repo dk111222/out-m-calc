@@ -484,7 +484,8 @@ class DrillBoard extends StatelessWidget {
   final VoidCallback onBack;
   final Widget? status;
 
-  /// Remaining/total, shown at the lower left above the keypad.
+  /// Done/total, shown at the lower left above the keypad.
+  /// Done starts at 0 and counts problems already answered.
   final String? tally;
 
   /// Elapsed time, shown at the lower right above the keypad.

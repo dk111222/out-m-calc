@@ -1,3 +1,6 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -137,9 +140,8 @@ class _SignInPageState extends ConsumerState<SignInPage>
         ),
         const SizedBox(height: LoginStyle.headlineToSubtitle),
         Text(
-          'For parents: guest play stays on this device. We do not '
-          'collect your child\'s name, email, or other personal '
-          'information in guest mode.',
+          'Every child\'s information stays on this device. '
+          'We do not collect any child\'s private information.',
           textAlign: TextAlign.center,
           style: LoginStyle.subtitle(platform),
         ),
@@ -149,59 +151,62 @@ class _SignInPageState extends ConsumerState<SignInPage>
 
   Widget _actions(TargetPlatform platform) {
     final locked = _busy != null;
+    final google = _showGoogle(platform);
+    final apple = _showApple(platform);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _LoginButton(
-          label: 'Continue with Google',
-          busy: _busy == 'google',
-          onPressed: locked ? null : _signInWithGoogle,
-          background: LoginStyle.googleFill,
-          foreground: LoginStyle.googleText,
-          borderColor: LoginStyle.googleStroke,
-          leading: const _GoogleLogo(),
-        ),
-        const SizedBox(height: LoginStyle.buttonGap),
-        _LoginButton(
-          label: 'Continue with Apple',
-          busy: _busy == 'apple',
-          onPressed: locked ? null : _signInWithApple,
-          background: LoginStyle.appleFill,
-          foreground: LoginStyle.appleText,
-          leading: const SizedBox(
-            width: 18,
-            height: 22,
-            child: CustomPaint(
-              painter: AppleLogoPainter(color: LoginStyle.appleText),
+        if (google)
+          _LoginButton(
+            label: 'Continue with Google',
+            busy: _busy == 'google',
+            onPressed: locked ? null : _signInWithGoogle,
+            background: LoginStyle.googleFill,
+            foreground: LoginStyle.googleText,
+            borderColor: LoginStyle.googleStroke,
+            leading: const _GoogleLogo(),
+          ),
+        if (apple)
+          _LoginButton(
+            label: 'Continue with Apple',
+            busy: _busy == 'apple',
+            onPressed: locked ? null : _signInWithApple,
+            background: LoginStyle.appleFill,
+            foreground: LoginStyle.appleText,
+            leading: const SizedBox(
+              width: 18,
+              height: 22,
+              child: CustomPaint(
+                painter: AppleLogoPainter(color: LoginStyle.appleText),
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: LoginStyle.buttonGap),
-        _orDivider(platform),
-        const SizedBox(height: LoginStyle.buttonGap),
+        if (google || apple) const SizedBox(height: LoginStyle.buttonGap),
         _LoginButton(
           label: 'Play as Guest',
           busy: _busy == 'guest',
+          quiet: true,
           onPressed: locked ? null : _signInAsGuest,
           background: LoginStyle.guestFill,
-          foreground: LoginStyle.accentText,
+          foreground: LoginStyle.textSecondary,
           borderColor: LoginStyle.accent,
         ),
       ],
     );
   }
 
-  Widget _orDivider(TargetPlatform platform) {
-    return Row(
-      children: [
-        const Expanded(child: Divider(color: LoginStyle.divider, height: 1)),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Text('or', style: LoginStyle.dividerLabel(platform)),
-        ),
-        const Expanded(child: Divider(color: LoginStyle.divider, height: 1)),
-      ],
-    );
+  /// Android keeps Google. iOS keeps Apple. A desktop test host has neither
+  /// `Platform` flag, so the theme platform stands in for that check.
+  bool _showGoogle(TargetPlatform platform) {
+    if (!kIsWeb && Platform.isAndroid) return true;
+    if (!kIsWeb && Platform.isIOS) return false;
+    return platform == TargetPlatform.android;
+  }
+
+  bool _showApple(TargetPlatform platform) {
+    if (!kIsWeb && Platform.isIOS) return true;
+    if (!kIsWeb && Platform.isAndroid) return false;
+    return platform == TargetPlatform.iOS;
   }
 
   Widget _errorText(TargetPlatform platform) {
@@ -481,6 +486,7 @@ class _LoginButton extends StatefulWidget {
     this.borderColor,
     this.leading,
     this.busy = false,
+    this.quiet = false,
   });
 
   final String label;
@@ -490,6 +496,7 @@ class _LoginButton extends StatefulWidget {
   final Color? borderColor;
   final Widget? leading;
   final bool busy;
+  final bool quiet;
 
   @override
   State<_LoginButton> createState() => _LoginButtonState();
@@ -547,7 +554,14 @@ class _LoginButtonState extends State<_LoginButton> {
                           child: Text(
                             widget.label,
                             textAlign: TextAlign.center,
-                            style: LoginStyle.button(platform, widget.foreground),
+                            style: LoginStyle.button(
+                              platform,
+                              widget.foreground,
+                            ).copyWith(
+                              fontWeight: widget.quiet
+                                  ? FontWeight.w500
+                                  : FontWeight.w700,
+                            ),
                           ),
                         ),
                         const SizedBox(width: LoginStyle.brandSlot),

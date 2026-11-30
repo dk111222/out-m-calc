@@ -11,19 +11,18 @@ class HomeChildPhotoGradeButton extends StatelessWidget {
     super.key,
     required this.learnerId,
     this.compact = false,
-    this.fill,
   });
 
   final String learnerId;
   final bool compact;
-  final Color? fill;
 
   void _unavailable(BuildContext context) {
     showPlatformMessage(
       context,
-      Copy.of(
-        context,
-      ).pick('当前版本暂不支持', 'This version does not support this yet.'),
+      Copy.of(context).pick(
+        '拍下题目即可批改。当前版本暂不支持。',
+        'Take a photo of a problem to check the answer. Not available in this version yet.',
+      ),
     );
   }
 
@@ -34,41 +33,30 @@ class HomeChildPhotoGradeButton extends StatelessWidget {
       return OutlinedButton.icon(
         onPressed: () => _unavailable(context),
         icon: const Icon(Icons.photo_camera_outlined, size: 18),
-        label: const Text('Photo grade'),
+        label: const Text('Check work'),
       );
     }
-    final radius = BorderRadius.circular(AppSpace.rPill);
-    return Material(
-      color: fill ?? colors.butter,
-      borderRadius: radius,
-      child: InkWell(
-        onTap: () => _unavailable(context),
-        borderRadius: radius,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            vertical: AppSpace.s12,
-            horizontal: AppSpace.s4,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.photo_camera_rounded,
-                size: 22,
-                color: colors.accentInk,
-              ),
-              const SizedBox(height: AppSpace.s4),
-              Text(
-                'Photo grade',
+    return InkWell(
+      onTap: () => _unavailable(context),
+      borderRadius: BorderRadius.circular(AppSpace.rMd),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.photo_camera_rounded, size: 16, color: colors.accentInk),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                'Check work',
+                maxLines: 2,
                 textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: Theme.of(
                   context,
                 ).textTheme.labelSmall?.copyWith(color: colors.text),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

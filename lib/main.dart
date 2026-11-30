@@ -21,6 +21,9 @@ final routerProvider = Provider<GoRouter>((ref) {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await SystemChrome.setPreferredOrientations([
+    DeviceOrientation.portraitUp,
+  ]);
   DevicePaths.install();
   // The Android window stays up until this returns. The first Flutter frame
   // is already sign-in or home.

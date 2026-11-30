@@ -178,7 +178,7 @@ class _SpeedRunPageState extends ConsumerState<SpeedRunPage>
         (view.recordType.isEmpty && isDailyPractice(view.config, view.grade));
     final roundTitle = daily ? t.dailyPractice : t.speedDrill;
     final total = view.config.limitValue;
-    final left = finished ? 0 : (total - view.index).clamp(0, total);
+    final done = view.index.clamp(0, total);
     final next = !finished && view.index + 1 < view.items.length
         ? view.items[view.index + 1].prompt
         : null;
@@ -220,7 +220,7 @@ class _SpeedRunPageState extends ConsumerState<SpeedRunPage>
           child: DrillBoard(
             title: roundTitle,
             onBack: leave,
-            tally: '$left/$total',
+            tally: '$done/$total',
             clock: clockLabel(view.elapsedMs),
             action: IconButton(
               tooltip: t.pick('暂停', 'Pause'),

@@ -8,9 +8,11 @@ import '../app/session.dart';
 import '../app/theme.dart';
 import '../domain/core.dart';
 import '../domain/error_question.dart';
+import '../domain/mistake_review.dart';
 import '../l10n/copy.dart';
 import '../ui/avatars.dart';
 import '../ui/kit.dart';
+import '../ui/pinned_child_header.dart';
 
 const _correctFill = Color(0xFFE5F6EC);
 const _correctInk = Color(0xFF2C6B48);
@@ -34,6 +36,7 @@ class _ErrorCollectionPageState extends ConsumerState<ErrorCollectionPage> {
   List<Learner> _children = const [];
   var _loading = true;
   var _batch = false;
+  var _collapsed = false;
   final _picked = <String>{};
 
   @override
@@ -177,6 +180,18 @@ class _ErrorCollectionPageState extends ConsumerState<ErrorCollectionPage> {
           .add(item);
     }
     final days = groups.keys.toList()..sort((a, b) => b.compareTo(a));
+    final folded = questions.isNotEmpty && _collapsed;
+    ErrorOverviewCard overview({required bool collapsed}) {
+      return ErrorOverviewCard(
+        collapsed: collapsed,
+        avatarId: learner?.avatar ?? 'sunny',
+        name: childName,
+        gradeLabel: learner == null ? '' : t.grade(learner.grade),
+        fixed: mastered,
+        total: questions.length,
+        rate: rate,
+      );
+    }
     return PageFrame(
       title: t.wrongProblems,
       showTitle: true,
@@ -186,27 +201,29 @@ class _ErrorCollectionPageState extends ConsumerState<ErrorCollectionPage> {
         icon: const Icon(Icons.arrow_back),
       ),
       actions: [
-        IconButton(
-          tooltip: t.filterTitle,
-          onPressed: _loading
-              ? null
-              : () async {
-                  final next = await showErrorFilterDialog(
-                    context: context,
-                    range: _range,
-                    status: _status,
-                  );
-                  if (next == null || !mounted) return;
-                  setState(() {
-                    _range = next.range;
-                    _status = next.status;
-                    _loading = true;
-                    _picked.clear();
-                  });
-                  await _load();
-                },
-          icon: const Icon(Icons.filter_list),
-        ),
+        if (!folded)
+          IconButton(
+            tooltip: t.filterTitle,
+            onPressed: _loading
+                ? null
+                : () async {
+                    final next = await showErrorFilterDialog(
+                      context: context,
+                      range: _range,
+                      status: _status,
+                    );
+                    if (next == null || !mounted) return;
+                    setState(() {
+                      _range = next.range;
+                      _status = next.status;
+                      _loading = true;
+                      _collapsed = false;
+                      _picked.clear();
+                    });
+                    await _load();
+                  },
+            icon: const Icon(Icons.filter_list),
+          ),
       ],
       bottom: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
@@ -268,37 +285,27 @@ class _ErrorCollectionPageState extends ConsumerState<ErrorCollectionPage> {
                 ],
               ),
       ),
-      scroll: _loading || questions.isNotEmpty,
+      scroll: _loading,
       body: _loading
           ? const SkeletonBlock()
           : questions.isEmpty
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ErrorOverviewCard(
-                  avatarId: learner?.avatar ?? 'sunny',
-                  name: childName,
-                  gradeLabel: learner == null ? '' : t.grade(learner.grade),
-                  fixed: mastered,
-                  total: questions.length,
-                  rate: rate,
-                ),
+                overview(collapsed: false),
                 Expanded(child: _ErrorEmpty(label: t.errorEmpty)),
               ],
             )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ErrorOverviewCard(
-                  avatarId: learner?.avatar ?? 'sunny',
-                  name: childName,
-                  gradeLabel: learner == null ? '' : t.grade(learner.grade),
-                  fixed: mastered,
-                  total: questions.length,
-                  rate: rate,
-                ),
-                const SizedBox(height: AppSpace.s16),
-                for (var i = 0; i < days.length; i++) ...[
+          : PinnedChildHeader(
+              onCollapsed: (collapsed) {
+                if (!mounted || collapsed == _collapsed) return;
+                setState(() => _collapsed = collapsed);
+              },
+              header: (collapsed) => overview(collapsed: collapsed),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < days.length; i++) ...[
                   _ErrorDayCard(
                     label: _dayLabel(days[i], app.clock.today, t),
                     count: groups[days[i]]!.length,
@@ -329,6 +336,7 @@ class _ErrorCollectionPageState extends ConsumerState<ErrorCollectionPage> {
                 ],
               ],
             ),
+          ),
     );
   }
 
@@ -368,7 +376,7 @@ class _ErrorCollectionPageState extends ConsumerState<ErrorCollectionPage> {
   }
 }
 
-/// Portrait summary: avatar, name · grade, then fixed count and rate.
+/// Compact identity row, with quiet corrected and accuracy figures underneath.
 class ErrorOverviewCard extends StatelessWidget {
   const ErrorOverviewCard({
     super.key,
@@ -378,6 +386,7 @@ class ErrorOverviewCard extends StatelessWidget {
     required this.fixed,
     required this.total,
     required this.rate,
+    this.collapsed = false,
   });
 
   final String avatarId;
@@ -386,11 +395,12 @@ class ErrorOverviewCard extends StatelessWidget {
   final int fixed;
   final int total;
   final int rate;
+  final bool collapsed;
 
   @override
   Widget build(BuildContext context) {
-    final t = Copy.of(context);
     final colors = AppColors.of(context);
+    final reduce = MediaQuery.disableAnimationsOf(context);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.surface,
@@ -398,29 +408,23 @@ class ErrorOverviewCard extends StatelessWidget {
         border: Border.all(color: colors.border),
         boxShadow: colors.cardShadow,
       ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+      child: AnimatedSize(
+        duration: reduce ? Duration.zero : const Duration(milliseconds: 280),
+        curve: Curves.easeInOut,
+        alignment: Alignment.topCenter,
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.sunken,
-                borderRadius: BorderRadius.circular(22),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: ChildAvatar(id: avatarId, size: childPortraitSize),
-              ),
+            ChildIdentityBar(
+              avatarId: avatarId,
+              name: name,
+              gradeLabel: gradeLabel,
             ),
-            const SizedBox(height: AppSpace.s12),
-            _CardIdentity(name: name, gradeLabel: gradeLabel),
-            const SizedBox(height: AppSpace.s16),
-            _StatPair(
-              leftValue: '$fixed/$total',
-              leftLabel: t.fixedOverTotal,
-              rightValue: '$rate%',
-              rightLabel: t.correctionRate,
-            ),
+            if (!collapsed)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                child: _OverviewStats(fixed: fixed, total: total, rate: rate),
+              ),
           ],
         ),
       ),
@@ -428,105 +432,47 @@ class ErrorOverviewCard extends StatelessWidget {
   }
 }
 
-class _CardIdentity extends StatelessWidget {
-  const _CardIdentity({required this.name, required this.gradeLabel});
-
-  final String name;
-  final String gradeLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final nameStyle = Theme.of(context).textTheme.titleMedium;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Flexible(
-          child: Text(
-            name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: nameStyle,
-          ),
-        ),
-        if (gradeLabel.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(6, 0, 6, 2),
-            child: Text('·', style: nameStyle),
-          ),
-          Flexible(child: ChildGradeChip(label: gradeLabel)),
-        ],
-      ],
-    );
-  }
-}
-
-class _StatPair extends StatelessWidget {
-  const _StatPair({
-    required this.leftValue,
-    required this.leftLabel,
-    required this.rightValue,
-    required this.rightLabel,
+class _OverviewStats extends StatelessWidget {
+  const _OverviewStats({
+    required this.fixed,
+    required this.total,
+    required this.rate,
   });
 
-  final String leftValue;
-  final String leftLabel;
-  final String rightValue;
-  final String rightLabel;
+  final int fixed;
+  final int total;
+  final int rate;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final number = Theme.of(context).textTheme.titleMedium?.copyWith(
-      fontSize: 22,
-      height: 1.1,
-      fontWeight: FontWeight.w700,
-    );
-    final label = Theme.of(context).textTheme.bodySmall?.copyWith(
-      fontSize: 13,
+    final quiet = Theme.of(context).textTheme.labelSmall?.copyWith(
+      fontSize: 12,
       height: 1.2,
+      fontWeight: FontWeight.w500,
       color: colors.textMuted,
+      fontFeatures: const [],
     );
-    return Column(
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(
-              child: Text(
-                leftValue,
-                textAlign: TextAlign.center,
-                style: number,
-              ),
-            ),
-            const SizedBox(width: AppSpace.s16),
-            Expanded(
-              child: Text(
-                rightValue,
-                textAlign: TextAlign.center,
-                style: number,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(
-              child: Text(leftLabel, textAlign: TextAlign.center, style: label),
-            ),
-            const SizedBox(width: AppSpace.s16),
-            Expanded(
-              child: Text(
-                rightLabel,
-                textAlign: TextAlign.center,
-                style: label,
-              ),
-            ),
-          ],
-        ),
-      ],
+    final figure = quiet?.copyWith(
+      fontWeight: FontWeight.w600,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Text('Corrected / Total', maxLines: 1, style: quiet),
+          const SizedBox(width: 4),
+          Text('$fixed/$total', style: figure),
+          const SizedBox(width: 16),
+          Text('Accuracy Rate', maxLines: 1, style: quiet),
+          const SizedBox(width: 4),
+          Text('$rate%', style: figure),
+        ],
+      ),
     );
   }
 }
@@ -720,28 +666,6 @@ class _ErrorTile extends StatelessWidget {
   }
 }
 
-class _Chip extends StatelessWidget {
-  const _Chip({required this.fill, required this.ink, required this.text});
-
-  final Color fill;
-  final Color ink;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: fill,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        child: Text(text, style: TextStyle(color: ink, height: 1.3)),
-      ),
-    );
-  }
-}
-
 /// Mistake status and time-range filter.
 class ErrorFilterDialog extends StatefulWidget {
   const ErrorFilterDialog({
@@ -855,7 +779,7 @@ Future<({ErrorRange range, ErrorStatus status})?> showErrorFilterDialog({
   );
 }
 
-/// A larger look at one mistake, with a control to mark it learned.
+/// A larger look at one mistake, with a short way to count to the answer.
 class ErrorItemDetailDialog extends StatelessWidget {
   const ErrorItemDetailDialog({
     super.key,
@@ -868,55 +792,191 @@ class ErrorItemDetailDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Copy.of(context);
     final colors = AppColors.of(context);
-    final cupertino = _ios(context);
-    return AlertDialog.adaptive(
-      backgroundColor: colors.surface,
-      surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-      title: Text(item.question, textAlign: TextAlign.center),
-      content: Material(
-        type: MaterialType.transparency,
+    final review = mistakeReview(item.question, item.rightAnswer);
+    final title = Theme.of(context).textTheme.titleMedium?.copyWith(
+      fontWeight: FontWeight.w600,
+      fontFeatures: const [],
+    );
+    final equation = Theme.of(context).textTheme.headlineSmall;
+    final step = Theme.of(context).textTheme.bodyMedium?.copyWith(
+      height: 1.5,
+      fontFeatures: const [],
+    );
+    return Dialog(
+      elevation: 0,
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 420,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.86,
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(28),
+            boxShadow: colors.cardShadow,
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Wrong Answer Review',
+                  textAlign: TextAlign.center,
+                  style: title,
+                ),
+                const SizedBox(height: AppSpace.s16),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: MathText(text: review.equation, style: equation),
+                ),
+                const SizedBox(height: AppSpace.s16),
+                _AnswerBlock(
+                  fill: _wrongFill,
+                  ink: _wrongInk,
+                  label: 'Your Answer',
+                  value: item.userAnswer,
+                ),
+                const SizedBox(height: AppSpace.s12),
+                _AnswerBlock(
+                  fill: _correctFill,
+                  ink: _correctInk,
+                  label: 'Correct Answer',
+                  value: item.rightAnswer,
+                ),
+                const SizedBox(height: AppSpace.s12),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.sunken,
+                    borderRadius: BorderRadius.circular(AppSpace.rMd),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpace.s16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (var i = 0; i < review.steps.length; i++) ...[
+                          if (i > 0) const SizedBox(height: AppSpace.s8),
+                          Text(review.steps[i], style: step),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpace.s16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _ReviewAction(
+                        label: 'Close',
+                        filled: false,
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                    ),
+                    if (onMastered != null) ...[
+                      const SizedBox(width: AppSpace.s12),
+                      Expanded(
+                        child: _ReviewAction(
+                          label: 'Mark as Mastered',
+                          filled: true,
+                          onPressed: () {
+                            Navigator.pop(context);
+                            onMastered!();
+                          },
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AnswerBlock extends StatelessWidget {
+  const _AnswerBlock({
+    required this.fill,
+    required this.ink,
+    required this.label,
+    required this.value,
+  });
+
+  final Color fill;
+  final Color ink;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final caption = Theme.of(context).textTheme.labelSmall?.copyWith(
+      color: colors.textMuted,
+      fontWeight: FontWeight.w600,
+      fontFeatures: const [],
+    );
+    final number = Theme.of(context).textTheme.titleMedium?.copyWith(
+      color: ink,
+      fontWeight: FontWeight.w700,
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(AppSpace.rMd),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _Chip(fill: _wrongFill, ink: _wrongInk, text: item.userAnswer),
-            const SizedBox(height: 8),
-            _Chip(fill: _correctFill, ink: _correctInk, text: item.rightAnswer),
+            Text(label, textAlign: TextAlign.center, style: caption),
+            const SizedBox(height: 4),
+            Text(value, textAlign: TextAlign.center, style: number),
           ],
         ),
       ),
-      actions: [
-        if (cupertino) ...[
-          CupertinoDialogAction(
-            onPressed: () => Navigator.pop(context),
-            child: Text(t.close),
-          ),
-          if (onMastered != null)
-            CupertinoDialogAction(
-              onPressed: () {
-                Navigator.pop(context);
-                onMastered!();
-              },
-              child: Text(t.markMastered),
-            ),
-        ] else ...[
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(t.close),
-          ),
-          if (onMastered != null)
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-                onMastered!();
-              },
-              child: Text(t.markMastered),
-            ),
-        ],
-      ],
+    );
+  }
+}
+
+class _ReviewAction extends StatelessWidget {
+  const _ReviewAction({
+    required this.label,
+    required this.filled,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool filled;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return FilledButton(
+      onPressed: onPressed,
+      style: FilledButton.styleFrom(
+        minimumSize: const Size.fromHeight(AppSpace.minTarget),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        backgroundColor: filled ? colors.accent : colors.surface,
+        foregroundColor: filled ? colors.onAccent : colors.text,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppSpace.rLg),
+          side: BorderSide(color: filled ? Colors.transparent : colors.border),
+        ),
+        textStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
+          fontWeight: FontWeight.w600,
+          fontFeatures: const [],
+        ),
+      ),
+      child: Text(label, textAlign: TextAlign.center, maxLines: 2),
     );
   }
 }
