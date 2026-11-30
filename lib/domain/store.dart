@@ -29,5 +29,7 @@ abstract class AppStore {
   Future<List<Certificate>> certificates(String learnerId);
   Future<void> saveTraining(TrainingPractice practice, DateTime now);
   Future<List<TrainingPractice>> readTraining(String learnerId, DateTime now);
+  Future<String> readReportNote(String learnerId);
+  Future<void> saveReportNote(String learnerId, String note);
   void setSession({required bool childMode, String? learnerId});
 }

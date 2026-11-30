@@ -125,6 +125,11 @@ class HiveAppStore implements AppStore {
     await _certificates.clear();
     await _training.clear();
     await _learners.clear();
+    final notes = [
+      for (final key in _settings.keys)
+        if (key is String && key.startsWith('report-note:')) key,
+    ];
+    if (notes.isNotEmpty) await _settings.deleteAll(notes);
     await _settings.delete('device');
     await _settings.put('device', _settingsToMap(DeviceSettings.fresh()));
   }
@@ -155,6 +160,7 @@ class HiveAppStore implements AppStore {
     await _snapshots.delete(id);
     await _deleteWhere(_certificates, (map) => map['learnerId'] == id);
     await _deleteWhere(_training, (map) => map['learnerId'] == id);
+    await _settings.delete('report-note:$id');
     await _learners.delete(id);
     final settings = await readSettings();
     if (settings.activeLearnerId == id) {
@@ -485,6 +491,25 @@ class HiveAppStore implements AppStore {
       if (finished == null || !trainingIsRecent(finished, now)) drop.add(key);
     }
     if (drop.isNotEmpty) await _training.deleteAll(drop);
+  }
+
+  @override
+  Future<String> readReportNote(String learnerId) async {
+    _check(learnerId);
+    final raw = _settings.get('report-note:$learnerId');
+    if (raw == null) return '';
+    return raw['text'] as String? ?? '';
+  }
+
+  @override
+  Future<void> saveReportNote(String learnerId, String note) async {
+    _check(learnerId);
+    final text = note.trim();
+    if (text.isEmpty) {
+      await _settings.delete('report-note:$learnerId');
+      return;
+    }
+    await _settings.put('report-note:$learnerId', {'text': text});
   }
 }
 

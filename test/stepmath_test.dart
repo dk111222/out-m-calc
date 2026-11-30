@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stepmath/app/session.dart';
 import 'package:stepmath/pages/error_collection_page.dart';
+import 'package:stepmath/pages/home_pages.dart';
 import 'package:stepmath/pages/learn_pages.dart';
 import 'package:stepmath/pages/sign_in_page.dart';
 import 'package:stepmath/app/theme.dart';
@@ -23,9 +24,11 @@ import 'package:stepmath/domain/scan.dart';
 import 'package:stepmath/domain/core.dart';
 import 'package:stepmath/domain/digit_ink.dart';
 import 'package:stepmath/domain/engine.dart';
+import 'package:stepmath/domain/learning_report.dart';
 import 'package:stepmath/domain/machines.dart';
 import 'package:stepmath/app/gemini_grading_service.dart';
 import 'package:stepmath/domain/error_question.dart';
+import 'package:stepmath/export/pdfs.dart';
 import 'package:stepmath/domain/mistake_review.dart';
 import 'package:stepmath/domain/training_record.dart';
 
@@ -973,7 +976,7 @@ void main() {
     expect(find.text('删除'), findsNothing);
     expect(find.widgetWithText(FilledButton, '提交'), findsNothing);
     expect(find.byIcon(Icons.onetwothree), findsOneWidget);
-    expect(find.byIcon(Icons.draw_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.draw), findsOneWidget);
     expect(find.byIcon(Icons.backspace_outlined), findsOneWidget);
   });
 
@@ -1000,7 +1003,7 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.byIcon(Icons.draw_outlined));
+    await tester.tap(find.byIcon(Icons.draw));
     await tester.pump();
     expect(find.byType(Keypad), findsNothing);
     expect(find.byType(HandwritingPad), findsOneWidget);
@@ -1012,7 +1015,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    await tester.tap(find.byIcon(Icons.onetwothree_outlined));
+    await tester.tap(find.byIcon(Icons.onetwothree));
     await tester.pump();
     expect(find.byType(Keypad), findsOneWidget);
     expect(find.byType(HandwritingPad), findsNothing);
@@ -1874,7 +1877,7 @@ void main() {
     expect(portrait.height, 40);
   });
 
-  testWidgets('a child card folds while the list scrolls and opens at the top', (
+  testWidgets('a mistake card stays open while the list scrolls', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(390, 640));
@@ -1884,8 +1887,8 @@ void main() {
         theme: buildTheme(Brightness.light),
         home: Scaffold(
           body: PinnedChildHeader(
-            header: (collapsed) => ErrorOverviewCard(
-              collapsed: collapsed,
+            fold: false,
+            header: (_) => const ErrorOverviewCard(
               avatarId: 'sunny',
               name: '小米',
               gradeLabel: '一年级',
@@ -1901,16 +1904,17 @@ void main() {
     expect(find.text('Corrected / Total'), findsOneWidget);
     expect(find.text('小米'), findsOneWidget);
     expect(find.text('一年级'), findsOneWidget);
-    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -400));
+    await tester.drag(
+      find.byType(SingleChildScrollView),
+      const Offset(0, -400),
+    );
     await tester.pumpAndSettle();
     expect(find.text('小米'), findsOneWidget);
     expect(find.text('一年级'), findsOneWidget);
     expect(find.byType(ChildAvatar), findsOneWidget);
-    expect(find.text('Corrected / Total'), findsNothing);
-    tester.state<ScrollableState>(find.byType(Scrollable)).position.jumpTo(0);
-    await tester.pumpAndSettle();
     expect(find.text('Corrected / Total'), findsOneWidget);
-    expect(find.text('小米'), findsOneWidget);
+    expect(find.text('4/20'), findsOneWidget);
+    expect(find.text('20%'), findsOneWidget);
   });
 
   testWidgets('a stretched column cannot flatten a child portrait', (
@@ -1968,13 +1972,14 @@ void main() {
     );
     expect(find.text('错题原题：'), findsOneWidget);
     expect(find.text('3 × 2 = 7'), findsOneWidget);
-    expect(find.text('待订正'), findsOneWidget);
+    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+    expect(find.text('待订正'), findsNothing);
     expect(find.text('正确值：'), findsOneWidget);
     expect(find.text('6'), findsOneWidget);
     expect(find.textContaining('来源'), findsNothing);
     expect(find.textContaining('计算技巧'), findsNothing);
     expect(
-      tester.getTopRight(find.text('待订正')).dx,
+      tester.getTopRight(find.byIcon(Icons.close_rounded)).dx,
       greaterThan(tester.getTopRight(find.text('错题原题：')).dx),
     );
     expect(
@@ -1995,8 +2000,79 @@ void main() {
         ),
       ),
     );
-    expect(find.text('已订正'), findsOneWidget);
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.close_rounded), findsNothing);
+    expect(find.text('已订正'), findsNothing);
     expect(find.text('待订正'), findsNothing);
+    final mark = tester.widget<Icon>(find.byIcon(Icons.check_rounded));
+    expect(mark.color, const Color(0xFF2C6B48));
+  });
+
+  testWidgets('a mistake row slides open to correct or delete', (tester) async {
+    var corrected = 0;
+    var deleted = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: Scaffold(
+          body: MistakeSwipeActions(
+            statusLabel: '已订正',
+            onCorrect: () => corrected += 1,
+            onDelete: () => deleted += 1,
+            child: const SizedBox(
+              height: 72,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text('3 × 2'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.getTopLeft(find.text('3 × 2')).dx, 0);
+    await tester.drag(find.text('3 × 2'), const Offset(-220, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text('3 × 2')).dx, lessThan(-160));
+    await tester.tap(find.widgetWithText(InkWell, '已订正'));
+    await tester.pumpAndSettle();
+    expect(corrected, 1);
+    expect(deleted, 0);
+    expect(tester.getTopLeft(find.text('3 × 2')).dx, 0);
+
+    await tester.drag(find.text('3 × 2'), const Offset(-220, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(InkWell, '删除'));
+    await tester.pumpAndSettle();
+    expect(deleted, 1);
+    expect(tester.getTopLeft(find.text('3 × 2')).dx, 0);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: Scaffold(
+          body: MistakeSwipeActions(
+            statusLabel: '未订正',
+            onCorrect: () => corrected += 1,
+            onDelete: () {},
+            child: const SizedBox(
+              height: 72,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text('4 × 2'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.drag(find.text('4 × 2'), const Offset(-220, 0));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(InkWell, '未订正'), findsOneWidget);
+    expect(find.widgetWithText(InkWell, '删除'), findsOneWidget);
+    await tester.tap(find.widgetWithText(InkWell, '未订正'));
+    await tester.pumpAndSettle();
+    expect(corrected, 2);
   });
 
   test('a missed sum counts up and a missed difference counts back', () {
@@ -2014,7 +2090,10 @@ void main() {
     ]);
     final missing = mistakeReview('8 + ? = 13', '5');
     expect(missing.equation, '8 + ? = 13');
-    expect(missing.steps.first, contains('count up 5 numbers: 9, 10, 11, 12, 13.'));
+    expect(
+      missing.steps.first,
+      contains('count up 5 numbers: 9, 10, 11, 12, 13.'),
+    );
     expect(missing.steps.last, 'Step 2: 8 plus 5 equals 13.');
   });
 
@@ -2373,6 +2452,45 @@ void main() {
     );
   });
 
+  testWidgets('a mixed speed card shows up to three examples', (tester) async {
+    Future<void> pump(SpeedConfig config) {
+      return tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(Brightness.light),
+          home: Scaffold(
+            body: SpeedHomeCard(
+              key: ValueKey(config.operation),
+              level: '1',
+              initial: config,
+              onStart: (_) async {},
+            ),
+          ),
+        ),
+      );
+    }
+
+    final mixed = speedDefault('1');
+    final prompts = speedExamplePrompts(mixed, '1');
+    expect(prompts.length, inInclusiveRange(1, 3));
+    await pump(mixed);
+    final start = tester.getTopLeft(find.text('Start'));
+    final line = tester.getRect(find.text(prompts.first)).top;
+    for (final prompt in prompts) {
+      expect(find.text(prompt), findsOneWidget);
+      final rect = tester.getRect(find.text(prompt));
+      expect(rect.top, line);
+      expect(rect.right, lessThanOrEqualTo(start.dx));
+    }
+
+    final addition = mixed.copyWith(operation: 'addition');
+    final samples = speedExamplePrompts(addition, '1');
+    await pump(addition);
+    expect(find.text(samples.first), findsOneWidget);
+    for (final prompt in samples.skip(1)) {
+      expect(find.text(prompt), findsNothing);
+    }
+  });
+
   test('each grade stays inside its operations', () {
     final kindergarten = speedDefault('K');
     for (var i = 0; i < 20; i++) {
@@ -2592,6 +2710,95 @@ void main() {
     expect(picked?.range, ErrorRange.month);
   });
 
+  test('mistake pdf lists the filtered problems without dates', () async {
+    ErrorQuestion question({
+      required String id,
+      required String prompt,
+      required String wrong,
+      required String right,
+      required DateTime time,
+      bool fixed = false,
+    }) {
+      return ErrorQuestion(
+        id: id,
+        childId: 'child',
+        childName: '小米',
+        question: prompt,
+        userAnswer: wrong,
+        rightAnswer: right,
+        practiceType: 'speed',
+        practiceTime: time,
+        isMastered: fixed,
+        practiceId: 'practice',
+        trickId: '',
+        stepsJson: '',
+      );
+    }
+
+    final older = question(
+      id: 'older',
+      prompt: '3 × 2',
+      wrong: '7',
+      right: '6',
+      time: DateTime.utc(2026, 11, 1, 8),
+    );
+    final newer = question(
+      id: 'newer',
+      prompt: '8 − 3',
+      wrong: '4',
+      right: '5',
+      time: DateTime.utc(2026, 11, 20, 8),
+      fixed: true,
+    );
+    final blank = question(
+      id: 'blank',
+      prompt: '9 + 1',
+      wrong: '',
+      right: '10',
+      time: DateTime.utc(2026, 11, 20, 9),
+    );
+    final rows = mistakePdfRows([older, blank, newer]);
+    expect(rows.map((row) => row.problem).toList(), [
+      '9 + 1',
+      '8 − 3 = 4',
+      '3 × 2 = 7',
+    ]);
+    expect(rows[1].fixed, isTrue);
+    expect(rows[1].correct, '5');
+    expect(rows.last.correct, '6');
+    final sheet = rows
+        .map((row) => '${row.problem} ${row.correct} ${row.fixed}')
+        .join('\n');
+    expect(sheet.contains('2026-11-01'), isFalse);
+    expect(sheet.contains('2026-11-20'), isFalse);
+    expect(sheet.contains('11-01'), isFalse);
+
+    final regular = File(
+      'assets/fonts/SourceSans3-Regular.ttf',
+    ).readAsBytesSync();
+    final bold = File(
+      'assets/fonts/SourceSans3-Semibold.ttf',
+    ).readAsBytesSync();
+    final cjk = File('assets/fonts/NotoSansSC-Regular.ttf').readAsBytesSync();
+    final bytes = await buildMistakePdf(
+      title: '错题集',
+      childName: '小米',
+      problemLabel: '错题原题',
+      correctLabel: '正确值',
+      fixedLabel: '已订正',
+      openLabel: '未订正',
+      separator: '：',
+      questions: [older, blank, newer],
+      regular: ByteData.sublistView(regular),
+      bold: ByteData.sublistView(bold),
+      cjk: ByteData.sublistView(cjk),
+    );
+    expect(bytes.length, greaterThan(500));
+    final saved = latin1.decode(bytes, allowInvalid: true);
+    expect(saved.contains('2026-11-01'), isFalse);
+    expect(saved.contains('2026-11-20'), isFalse);
+  });
+
   test('Gemini grade JSON keeps unknown answers out of true and false', () {
     const raw = '''
 ```json
@@ -2607,5 +2814,106 @@ void main() {
     expect(lines[0].isCorrect, isTrue);
     expect(lines[1].correctAnswer, '24');
     expect(lines[2].isCorrect, isNull);
+  });
+
+  test('a learning report compares this week with last week', () {
+    TrainingPractice practice({
+      required String id,
+      required DateTime at,
+      required List<TrainingQuestion> items,
+      int durationMs = 20000,
+    }) {
+      return TrainingPractice(
+        id: id,
+        learnerId: 'child',
+        type: 'speed',
+        questionCount: items.length,
+        correctCount: items.where((item) => item.isCorrect).length,
+        durationMs: durationMs,
+        finishedAt: at,
+        questionItems: items,
+      );
+    }
+
+    TrainingQuestion question(String prompt, bool correct, String answer) {
+      return TrainingQuestion(
+        question: prompt,
+        userAnswer: correct ? answer : '0',
+        rightAnswer: answer,
+        isCorrect: correct,
+      );
+    }
+
+    final thisWeek = DateTime(2026, 11, 24, 16);
+    final lastWeek = DateTime(2026, 11, 17, 16);
+    final report = buildLearningReport(
+      today: '2026-11-25',
+      month: false,
+      practices: [
+        practice(
+          id: 'now',
+          at: thisWeek,
+          items: [
+            question('4 + 3', true, '7'),
+            question('6 + 2', true, '8'),
+            question('5 + 4', true, '9'),
+            question('3 + 3', true, '6'),
+            question('2 + 2', true, '4'),
+            question('1 + 1', true, '2'),
+            question('27 + 16', false, '43'),
+            question('27 + 16', false, '43'),
+            question('34 + 18', false, '52'),
+            question('46 + 27', false, '73'),
+          ],
+        ),
+        practice(
+          id: 'then',
+          at: lastWeek,
+          items: [
+            for (var i = 0; i < 5; i++) question('1 + 1', true, '2'),
+            for (var i = 0; i < 5; i++) question('2 + 2', false, '4'),
+          ],
+        ),
+      ],
+      streak: 7,
+    );
+
+    expect(report.window.start, '2026-11-19');
+    expect(report.window.days, hasLength(7));
+    expect(report.sessions, 1);
+    expect(report.problems, 10);
+    expect(report.accuracy, 60);
+    expect(report.previousProblems, 10);
+    expect(report.accuracyChange, 10);
+    expect(report.tone, ReportTone.accuracyUp);
+    expect(report.wrongCount, 4);
+    expect(report.topWrongs.first.key, 'carrying');
+    expect(report.repeats.single.prompt, '27 + 16');
+    expect(report.operations.first.key, 'addition');
+    expect(report.facts.map((stat) => stat.key), contains('sums-100'));
+    expect(report.focusKey, 'sums-100');
+    expect(report.badges, isEmpty);
+    expect(report.milestones.map((mark) => mark.kind), contains('streak'));
+    expect(configForFocus('1', 'carrying').operation, 'addition');
+    expect(skillLevel(9, 10), SkillLevel.mastered);
+    expect(skillLevel(7, 10), SkillLevel.developing);
+    expect(skillLevel(3, 10), SkillLevel.needsPractice);
+    expect(classifyPrompt('1/2 + 3/10')?.operation, 'fraction');
+    expect(classifyPrompt('10% of 80')?.operation, 'percent');
+
+    final quiet = buildLearningReport(
+      today: '2026-11-25',
+      month: false,
+      practices: [
+        practice(
+          id: 'old',
+          at: lastWeek,
+          items: [question('4 + 3', true, '7')],
+        ),
+      ],
+    );
+    expect(quiet.quiet, isTrue);
+    expect(quiet.lastAccuracy, 100);
+    expect(reportWindow(today: '2026-11-25', month: true).days, hasLength(30));
   });
 }

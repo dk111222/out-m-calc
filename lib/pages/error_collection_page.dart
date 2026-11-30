@@ -1,7 +1,9 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:printing/printing.dart';
 
 import '../app/providers.dart';
 import '../app/session.dart';
@@ -9,6 +11,7 @@ import '../app/theme.dart';
 import '../domain/core.dart';
 import '../domain/error_question.dart';
 import '../domain/mistake_review.dart';
+import '../export/pdfs.dart';
 import '../l10n/copy.dart';
 import '../ui/avatars.dart';
 import '../ui/kit.dart';
@@ -35,8 +38,8 @@ class _ErrorCollectionPageState extends ConsumerState<ErrorCollectionPage> {
   List<WrongItem> _rows = const [];
   List<Learner> _children = const [];
   var _loading = true;
+  var _exporting = false;
   var _batch = false;
-  var _collapsed = false;
   final _picked = <String>{};
 
   @override
@@ -92,15 +95,40 @@ class _ErrorCollectionPageState extends ConsumerState<ErrorCollectionPage> {
     ];
   }
 
-  Future<void> _mark(List<WrongItem> items) async {
+  Future<void> _mark(List<WrongItem> items, {bool reviewed = true}) async {
     if (items.isEmpty) return;
-    await ref.read(appProvider).markWrongsMastered(items);
+    final ids = items.map((item) => item.id).toSet();
+    final now = DateTime.now().toUtc();
     if (mounted) {
       setState(() {
+        _rows = [
+          for (final row in _rows)
+            if (ids.contains(row.id))
+              row.copyWith(reviewedOk: reviewed, updatedAt: now)
+            else
+              row,
+        ];
         _batch = false;
         _picked.clear();
       });
     }
+    await ref.read(appProvider).markWrongsMastered(items, reviewed: reviewed);
+    await _load();
+  }
+
+  Future<void> _deleteNow(List<WrongItem> items) async {
+    if (items.isEmpty) return;
+    final ids = items.map((item) => item.id).toSet();
+    if (mounted) {
+      setState(() {
+        _rows = [
+          for (final row in _rows)
+            if (!ids.contains(row.id)) row,
+        ];
+        _picked.removeWhere(ids.contains);
+      });
+    }
+    await ref.read(appProvider).deleteWrongs(items);
     await _load();
   }
 
@@ -125,6 +153,49 @@ class _ErrorCollectionPageState extends ConsumerState<ErrorCollectionPage> {
       });
     }
     await _load();
+  }
+
+  Future<void> _exportPdf(
+    List<ErrorQuestion> questions,
+    String childName,
+  ) async {
+    if (_exporting || questions.isEmpty || !mounted) return;
+    final t = Copy.of(context);
+    setState(() => _exporting = true);
+    try {
+      final regular = await rootBundle.load(
+        'assets/fonts/SourceSans3-Regular.ttf',
+      );
+      final bold = await rootBundle.load(
+        'assets/fonts/SourceSans3-Semibold.ttf',
+      );
+      final cjk = await rootBundle.load('assets/fonts/NotoSansSC-Regular.ttf');
+      final bytes = await buildMistakePdf(
+        title: t.wrongProblems,
+        childName: childName,
+        problemLabel: t.pick('错题原题', 'Problem'),
+        correctLabel: t.pick('正确值', 'Correct'),
+        fixedLabel: t.swipeCorrect,
+        openLabel: t.swipeReopen,
+        separator: t.zh ? '：' : ': ',
+        questions: questions,
+        regular: regular,
+        bold: bold,
+        cjk: cjk,
+      );
+      if (!mounted) return;
+      await Printing.layoutPdf(
+        onLayout: (_) async => bytes,
+        name: 'stepmath-mistakes.pdf',
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(t.exportPdfFailed)));
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
   }
 
   Future<void> _redo(List<ErrorQuestion> questions) async {
@@ -180,28 +251,37 @@ class _ErrorCollectionPageState extends ConsumerState<ErrorCollectionPage> {
           .add(item);
     }
     final days = groups.keys.toList()..sort((a, b) => b.compareTo(a));
-    final folded = questions.isNotEmpty && _collapsed;
-    ErrorOverviewCard overview({required bool collapsed}) {
-      return ErrorOverviewCard(
-        collapsed: collapsed,
-        avatarId: learner?.avatar ?? 'sunny',
-        name: childName,
-        gradeLabel: learner == null ? '' : t.grade(learner.grade),
-        fixed: mastered,
-        total: questions.length,
-        rate: rate,
-      );
-    }
-    return PageFrame(
-      title: t.wrongProblems,
-      showTitle: true,
-      leading: IconButton(
-        tooltip: t.back,
-        onPressed: () => context.go(app.childMode ? '/child' : '/adult'),
-        icon: const Icon(Icons.arrow_back),
-      ),
-      actions: [
-        if (!folded)
+    final overview = ErrorOverviewCard(
+      avatarId: learner?.avatar ?? 'sunny',
+      name: childName,
+      gradeLabel: learner == null ? '' : t.grade(learner.grade),
+      fixed: mastered,
+      total: questions.length,
+      rate: rate,
+    );
+    void goHome() => context.go(app.childMode ? '/child' : '/adult');
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        goHome();
+      },
+      child: PageFrame(
+        title: t.wrongProblems,
+        showTitle: true,
+        leading: IconButton(
+          tooltip: t.back,
+          onPressed: goHome,
+          icon: const Icon(Icons.arrow_back),
+        ),
+        actions: [
+          IconButton(
+            tooltip: t.exportPdf,
+            onPressed: _loading || _exporting || questions.isEmpty
+                ? null
+                : () => _exportPdf(questions, childName),
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+          ),
           IconButton(
             tooltip: t.filterTitle,
             onPressed: _loading
@@ -217,126 +297,128 @@ class _ErrorCollectionPageState extends ConsumerState<ErrorCollectionPage> {
                       _range = next.range;
                       _status = next.status;
                       _loading = true;
-                      _collapsed = false;
                       _picked.clear();
                     });
                     await _load();
                   },
             icon: const Icon(Icons.filter_list),
           ),
-      ],
-      bottom: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-        child: _batch
-            ? Row(
-                children: [
-                  Expanded(
-                    child: AppButton(
-                      label: t.batchDone,
-                      secondary: true,
-                      onPressed: () => setState(() {
-                        _batch = false;
-                        _picked.clear();
-                      }),
+        ],
+        bottom: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: _batch
+              ? Row(
+                  children: [
+                    Expanded(
+                      child: AppButton(
+                        label: t.batchDone,
+                        secondary: true,
+                        onPressed: () => setState(() {
+                          _batch = false;
+                          _picked.clear();
+                        }),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: AppSpace.s12),
-                  Expanded(
-                    child: AppButton(
-                      label: t.markMastered,
-                      onPressed: _picked.isEmpty
-                          ? null
-                          : () => _mark(_selectedRows()),
+                    const SizedBox(width: AppSpace.s12),
+                    Expanded(
+                      child: AppButton(
+                        label: t.markMastered,
+                        onPressed: _picked.isEmpty
+                            ? null
+                            : () => _mark(_selectedRows()),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: AppSpace.s12),
-                  Expanded(
-                    child: AppButton(
-                      label: t.pick('删除', 'Delete'),
-                      destructive: true,
-                      onPressed: _picked.isEmpty
-                          ? null
-                          : () => _remove(_selectedRows()),
+                    const SizedBox(width: AppSpace.s12),
+                    Expanded(
+                      child: AppButton(
+                        label: t.pick('删除', 'Delete'),
+                        destructive: true,
+                        onPressed: _picked.isEmpty
+                            ? null
+                            : () => _remove(_selectedRows()),
+                      ),
                     ),
-                  ),
-                ],
-              )
-            : Row(
-                children: [
-                  Expanded(
-                    child: _MistakeActionButton(
-                      label: t.batchManage,
-                      filled: false,
-                      onPressed: questions.isEmpty
-                          ? null
-                          : () => setState(() => _batch = true),
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(
+                      child: _MistakeActionButton(
+                        label: t.batchManage,
+                        filled: false,
+                        onPressed: questions.isEmpty
+                            ? null
+                            : () => setState(() => _batch = true),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: AppSpace.s12),
-                  Expanded(
-                    child: _MistakeActionButton(
-                      label: t.redoAll,
-                      filled: true,
-                      onPressed: questions.isEmpty
-                          ? null
-                          : () => _redo(questions),
+                    const SizedBox(width: AppSpace.s12),
+                    Expanded(
+                      child: _MistakeActionButton(
+                        label: t.redoAll,
+                        filled: true,
+                        onPressed: questions.isEmpty
+                            ? null
+                            : () => _redo(questions),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-      ),
-      scroll: _loading,
-      body: _loading
-          ? const SkeletonBlock()
-          : questions.isEmpty
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                overview(collapsed: false),
-                Expanded(child: _ErrorEmpty(label: t.errorEmpty)),
-              ],
-            )
-          : PinnedChildHeader(
-              onCollapsed: (collapsed) {
-                if (!mounted || collapsed == _collapsed) return;
-                setState(() => _collapsed = collapsed);
-              },
-              header: (collapsed) => overview(collapsed: collapsed),
-              child: Column(
+                  ],
+                ),
+        ),
+        scroll: _loading,
+        body: _loading
+            ? const SkeletonBlock()
+            : questions.isEmpty
+            ? Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (var i = 0; i < days.length; i++) ...[
-                  _ErrorDayCard(
-                    label: _dayLabel(days[i], app.clock.today, t),
-                    count: groups[days[i]]!.length,
-                    bar: _dayBar(i, colors),
-                    children: [
-                      for (final item in groups[days[i]]!)
-                        _ErrorTile(
-                          item: item,
-                          batch: _batch,
-                          picked: _picked.contains(item.id),
-                          onPick: () => setState(() {
-                            if (!_picked.add(item.id)) {
-                              _picked.remove(item.id);
-                            }
-                          }),
-                          onOpen: () => showErrorItemDetailDialog(
-                            context: context,
-                            item: item,
-                            onMastered: item.isMastered
-                                ? null
-                                : () => _mark(_rowsOf([item.id])),
-                          ),
-                          onMenu: () => _menu(item),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpace.s16),
+                  overview,
+                  Expanded(child: _ErrorEmpty(label: t.errorEmpty)),
                 ],
-              ],
-            ),
-          ),
+              )
+            : PinnedChildHeader(
+                fold: false,
+                header: (_) => overview,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < days.length; i++) ...[
+                      _ErrorDayCard(
+                        label: _dayLabel(days[i], app.clock.today, t),
+                        count: groups[days[i]]!.length,
+                        bar: _dayBar(i, colors),
+                        children: [
+                          for (final item in groups[days[i]]!)
+                            _ErrorTile(
+                              item: item,
+                              batch: _batch,
+                              picked: _picked.contains(item.id),
+                              onPick: () => setState(() {
+                                if (!_picked.add(item.id)) {
+                                  _picked.remove(item.id);
+                                }
+                              }),
+                              onCorrect: () => _mark(
+                                _rowsOf([item.id]),
+                                reviewed: !item.isMastered,
+                              ),
+                              onDelete: () => _deleteNow(_rowsOf([item.id])),
+                              onOpen: () => showErrorItemDetailDialog(
+                                context: context,
+                                item: item,
+                                onMastered: item.isMastered
+                                    ? null
+                                    : () => _mark(_rowsOf([item.id])),
+                              ),
+                              onMenu: () => _menu(item),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpace.s16),
+                    ],
+                  ],
+                ),
+              ),
+      ),
     );
   }
 
@@ -386,7 +468,6 @@ class ErrorOverviewCard extends StatelessWidget {
     required this.fixed,
     required this.total,
     required this.rate,
-    this.collapsed = false,
   });
 
   final String avatarId;
@@ -395,12 +476,10 @@ class ErrorOverviewCard extends StatelessWidget {
   final int fixed;
   final int total;
   final int rate;
-  final bool collapsed;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final reduce = MediaQuery.disableAnimationsOf(context);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.surface,
@@ -408,25 +487,19 @@ class ErrorOverviewCard extends StatelessWidget {
         border: Border.all(color: colors.border),
         boxShadow: colors.cardShadow,
       ),
-      child: AnimatedSize(
-        duration: reduce ? Duration.zero : const Duration(milliseconds: 280),
-        curve: Curves.easeInOut,
-        alignment: Alignment.topCenter,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ChildIdentityBar(
-              avatarId: avatarId,
-              name: name,
-              gradeLabel: gradeLabel,
-            ),
-            if (!collapsed)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                child: _OverviewStats(fixed: fixed, total: total, rate: rate),
-              ),
-          ],
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ChildIdentityBar(
+            avatarId: avatarId,
+            name: name,
+            gradeLabel: gradeLabel,
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            child: _OverviewStats(fixed: fixed, total: total, rate: rate),
+          ),
+        ],
       ),
     );
   }
@@ -620,6 +693,8 @@ class _ErrorTile extends StatelessWidget {
     required this.onPick,
     required this.onOpen,
     required this.onMenu,
+    required this.onCorrect,
+    required this.onDelete,
   });
 
   final ErrorQuestion item;
@@ -628,15 +703,22 @@ class _ErrorTile extends StatelessWidget {
   final VoidCallback onPick;
   final VoidCallback onOpen;
   final VoidCallback onMenu;
+  final VoidCallback onCorrect;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    return Opacity(
-      opacity: item.isMastered ? 0.45 : 1,
-      child: InkWell(
-        onTap: batch ? onPick : onOpen,
-        onLongPress: batch ? null : onMenu,
+    final t = Copy.of(context);
+    return MistakeSwipeActions(
+      enabled: !batch,
+      statusLabel: item.isMastered ? t.swipeReopen : t.swipeCorrect,
+      onCorrect: onCorrect,
+      onDelete: onDelete,
+      onTap: batch ? onPick : onOpen,
+      onLongPress: batch ? null : onMenu,
+      child: Opacity(
+        opacity: item.isMastered ? 0.55 : 1,
         child: Padding(
           padding: const EdgeInsets.all(AppSpace.s16),
           child: Row(
@@ -659,6 +741,184 @@ class _ErrorTile extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Slides a mistake row left to reveal Correct and Delete.
+class MistakeSwipeActions extends StatefulWidget {
+  const MistakeSwipeActions({
+    super.key,
+    required this.child,
+    required this.statusLabel,
+    required this.onCorrect,
+    required this.onDelete,
+    this.onTap,
+    this.onLongPress,
+    this.enabled = true,
+  });
+
+  final Widget child;
+  final String statusLabel;
+  final VoidCallback onCorrect;
+  final VoidCallback onDelete;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final bool enabled;
+
+  @override
+  State<MistakeSwipeActions> createState() => _MistakeSwipeActionsState();
+}
+
+class _MistakeSwipeActionsState extends State<MistakeSwipeActions>
+    with SingleTickerProviderStateMixin {
+  static const _buttonWidth = 96.0;
+  static const _openWidth = _buttonWidth * 2 + 24;
+
+  late final AnimationController _motion;
+
+  @override
+  void initState() {
+    super.initState();
+    _motion = AnimationController(
+      vsync: this,
+      lowerBound: 0,
+      upperBound: _openWidth,
+      duration: const Duration(milliseconds: 220),
+    )..addListener(() => setState(() {}));
+  }
+
+  @override
+  void didUpdateWidget(MistakeSwipeActions oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled && _motion.value > 0) {
+      _motion.animateTo(0, curve: Curves.easeOutCubic);
+    }
+  }
+
+  @override
+  void dispose() {
+    _motion.dispose();
+    super.dispose();
+  }
+
+  void _move(DragUpdateDetails details) {
+    if (!widget.enabled) return;
+    final next = (_motion.value - details.delta.dx).clamp(0.0, _openWidth);
+    _motion.value = next;
+  }
+
+  void _end(DragEndDetails details) {
+    if (!widget.enabled) return;
+    final velocity = details.primaryVelocity ?? 0;
+    final open =
+        velocity < -700 || (velocity <= 0 && _motion.value > _openWidth * 0.4);
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    _motion.animateTo(
+      open ? _openWidth : 0,
+      curve: Curves.easeOutCubic,
+      duration: reduce ? Duration.zero : const Duration(milliseconds: 220),
+    );
+  }
+
+  void _tap() {
+    if (_motion.value > 0) {
+      _motion.animateTo(0, curve: Curves.easeOutCubic);
+      return;
+    }
+    widget.onTap?.call();
+  }
+
+  Future<void> _run(VoidCallback action) async {
+    await _motion.animateTo(0, curve: Curves.easeOutCubic);
+    action();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Copy.of(context);
+    final colors = AppColors.of(context);
+    final markingFixed = widget.statusLabel != t.swipeReopen;
+    return ClipRect(
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                _SwipeAction(
+                  label: widget.statusLabel,
+                  fill: markingFixed ? _correctFill : const Color(0xFFF3E6D4),
+                  ink: markingFixed ? _correctInk : colors.text,
+                  onPressed: () => _run(widget.onCorrect),
+                ),
+                const SizedBox(width: 8),
+                _SwipeAction(
+                  label: t.swipeDelete,
+                  fill: const Color(0xFFF8E4DF),
+                  ink: _wrongInk,
+                  onPressed: () => _run(widget.onDelete),
+                ),
+                const SizedBox(width: 8),
+              ],
+            ),
+          ),
+          Transform.translate(
+            offset: Offset(-_motion.value, 0),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragUpdate: widget.enabled ? _move : null,
+              onHorizontalDragEnd: widget.enabled ? _end : null,
+              onTap: _tap,
+              onLongPress: widget.onLongPress,
+              child: ColoredBox(color: colors.surface, child: widget.child),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SwipeAction extends StatelessWidget {
+  const _SwipeAction({
+    required this.label,
+    required this.fill,
+    required this.ink,
+    required this.onPressed,
+  });
+
+  final String label;
+  final Color fill;
+  final Color ink;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: SizedBox(
+        width: _MistakeSwipeActionsState._buttonWidth,
+        child: Material(
+          color: fill,
+          borderRadius: BorderRadius.circular(AppSpace.rSm),
+          child: InkWell(
+            onTap: onPressed,
+            borderRadius: BorderRadius.circular(AppSpace.rSm),
+            child: Center(
+              child: Text(
+                label,
+                maxLines: 1,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: ink,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [],
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -799,10 +1059,9 @@ class ErrorItemDetailDialog extends StatelessWidget {
       fontFeatures: const [],
     );
     final equation = Theme.of(context).textTheme.headlineSmall;
-    final step = Theme.of(context).textTheme.bodyMedium?.copyWith(
-      height: 1.5,
-      fontFeatures: const [],
-    );
+    final step = Theme.of(
+      context,
+    ).textTheme.bodyMedium?.copyWith(height: 1.5, fontFeatures: const []);
     return Dialog(
       elevation: 0,
       backgroundColor: Colors.transparent,
@@ -922,10 +1181,9 @@ class _AnswerBlock extends StatelessWidget {
       fontWeight: FontWeight.w600,
       fontFeatures: const [],
     );
-    final number = Theme.of(context).textTheme.titleMedium?.copyWith(
-      color: ink,
-      fontWeight: FontWeight.w700,
-    );
+    final number = Theme.of(
+      context,
+    ).textTheme.titleMedium?.copyWith(color: ink, fontWeight: FontWeight.w700);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: fill,
@@ -1159,7 +1417,8 @@ class ErrorMissCard extends StatelessWidget {
     final line = Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.4);
     final problem = wrong.isEmpty ? question : '$question = $wrong';
     final status = fixed ? t.correctedTag : t.openTag;
-    final statusInk = fixed ? _correctInk : _wrongInk;
+    final mark = fixed ? Icons.check_rounded : Icons.close_rounded;
+    final markInk = fixed ? _correctInk : _wrongInk;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1177,7 +1436,10 @@ class ErrorMissCard extends StatelessWidget {
               ),
             ),
             const SizedBox(width: AppSpace.s12),
-            Text(status, style: line?.copyWith(color: statusInk)),
+            Semantics(
+              label: status,
+              child: Icon(mark, size: 22, color: markInk),
+            ),
           ],
         ),
         const SizedBox(height: AppSpace.s8),

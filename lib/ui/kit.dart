@@ -699,9 +699,9 @@ class DrillBoard extends StatelessWidget {
   /// Same size and color as the next-question line.
   TextStyle? _meterStyle(BuildContext context) {
     final colors = AppColors.of(context);
-    return Theme.of(context).textTheme.bodyMedium?.copyWith(
-      color: colors.textMuted,
-    );
+    return Theme.of(
+      context,
+    ).textTheme.bodyMedium?.copyWith(color: colors.textMuted);
   }
 
   double _keyExtent({
@@ -805,17 +805,47 @@ class _AnswerEntryState extends State<AnswerEntry> {
 
     Widget modeButton({
       required IconData icon,
+      required double iconSize,
       required String tooltip,
       required bool selected,
       required VoidCallback onTap,
     }) {
-      final ink = selected ? colors.accent : colors.textMuted;
-      return IconButton(
-        tooltip: tooltip,
-        isSelected: selected,
-        style: pressStyle(ink),
-        onPressed: onTap,
-        icon: Icon(icon, color: ink),
+      const extent = 56.0;
+      final radius = BorderRadius.circular(AppSpace.rMd);
+      final fill = selected ? colors.accentInk : colors.surface;
+      final iconColor = selected
+          ? (ThemeData.estimateBrightnessForColor(fill) == Brightness.dark
+                ? Colors.white
+                : colors.onAccent)
+          : (Theme.of(context).brightness == Brightness.dark
+                ? colors.textMuted
+                : const Color(0xFFC4B6AA));
+      return Tooltip(
+        message: tooltip,
+        child: Semantics(
+          button: true,
+          selected: selected,
+          label: tooltip,
+          child: Material(
+            color: fill,
+            shape: RoundedRectangleBorder(
+              borderRadius: radius,
+              side: BorderSide(
+                color: selected ? fill : colors.border,
+                width: 1,
+              ),
+            ),
+            child: InkWell(
+              customBorder: RoundedRectangleBorder(borderRadius: radius),
+              onTap: onTap,
+              child: SizedBox(
+                width: extent,
+                height: extent,
+                child: Icon(icon, size: iconSize, color: iconColor),
+              ),
+            ),
+          ),
+        ),
       );
     }
 
@@ -830,15 +860,16 @@ class _AnswerEntryState extends State<AnswerEntry> {
             Row(
               children: [
                 modeButton(
-                  icon: handwriting
-                      ? Icons.onetwothree_outlined
-                      : Icons.onetwothree,
+                  icon: Icons.onetwothree,
+                  iconSize: 22,
                   tooltip: t.numbers,
                   selected: !handwriting,
                   onTap: () => setState(() => answerByHandwriting = false),
                 ),
+                const SizedBox(width: AppSpace.s8),
                 modeButton(
-                  icon: handwriting ? Icons.draw : Icons.draw_outlined,
+                  icon: Icons.draw,
+                  iconSize: 26,
                   tooltip: t.handwriting,
                   selected: handwriting,
                   onTap: () {

@@ -6,6 +6,7 @@ import '../l10n/copy.dart';
 import '../pages/extra_pages.dart';
 import '../pages/home_pages.dart';
 import '../pages/learn_pages.dart';
+import '../pages/report_page.dart';
 
 const tabsPageKey = ValueKey<String>('main-tabs');
 
@@ -79,7 +80,7 @@ class _MainTabsState extends State<MainTabs> {
     );
   }
 
-  Widget _report() => const ChildrenReportPage();
+  Widget _report() => ChildrenReportPage(learnerId: widget.reportLearnerId);
 }
 
 class ChildNavBar extends StatelessWidget {

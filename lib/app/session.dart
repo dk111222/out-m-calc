@@ -520,6 +520,72 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  /// Finished practice and the parent note for every child. Reads as the
+  /// parent, then restores the child session.
+  Future<
+    List<
+      ({
+        String id,
+        String name,
+        String grade,
+        String avatar,
+        int streak,
+        List<TrainingPractice> practices,
+        String note,
+      })
+    >
+  >
+  learningSources() async {
+    final wasChild = childMode;
+    final previous = activeLearnerId;
+    if (wasChild) {
+      store.setSession(childMode: false, learnerId: null);
+    }
+    try {
+      final rows =
+          <
+            ({
+              String id,
+              String name,
+              String grade,
+              String avatar,
+              int streak,
+              List<TrainingPractice> practices,
+              String note,
+            })
+          >[];
+      for (final learner in learners) {
+        rows.add((
+          id: learner.id,
+          name: learner.displayName,
+          grade: learner.grade,
+          avatar: learner.avatar,
+          streak: learner.streakCount,
+          practices: await store.readTraining(learner.id, clock.now()),
+          note: await store.readReportNote(learner.id),
+        ));
+      }
+      return rows;
+    } finally {
+      store.setSession(childMode: wasChild, learnerId: previous);
+    }
+  }
+
+  Future<void> saveReportNote(String learnerId, String note) async {
+    final wasChild = childMode;
+    final previous = activeLearnerId;
+    if (wasChild && previous != learnerId) {
+      store.setSession(childMode: false, learnerId: null);
+    }
+    try {
+      await store.saveReportNote(learnerId, note);
+    } finally {
+      if (wasChild && previous != learnerId) {
+        store.setSession(childMode: wasChild, learnerId: previous);
+      }
+    }
+  }
+
   Future<bool> submitPin(String pin, {String? again}) async {
     final now = clock.now();
     if (!looksLikePin(pin)) return false;
@@ -1249,7 +1315,10 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  Future<void> markWrongsMastered(List<WrongItem> items) async {
+  Future<void> markWrongsMastered(
+    List<WrongItem> items, {
+    bool reviewed = true,
+  }) async {
     if (items.isEmpty) return;
     final wasChild = childMode;
     final previous = activeLearnerId;
@@ -1257,7 +1326,9 @@ class AppController extends ChangeNotifier {
     try {
       final now = clock.now().toUtc();
       for (final item in items) {
-        await store.saveWrong(item.copyWith(reviewedOk: true, updatedAt: now));
+        await store.saveWrong(
+          item.copyWith(reviewedOk: reviewed, updatedAt: now),
+        );
       }
     } finally {
       store.setSession(childMode: wasChild, learnerId: previous);

@@ -685,7 +685,7 @@ class ChildHomePage extends ConsumerWidget {
               onPressed: () => _startDaily(context, ref, learner.grade),
             ),
             const SizedBox(height: AppSpace.s16),
-            _SpeedHomeCard(
+            SpeedHomeCard(
               level: learner.grade,
               initial: speedForLevel(
                 speedDefault(learner.grade),
@@ -1286,8 +1286,9 @@ class _PracticeRow extends StatelessWidget {
   }
 }
 
-class _SpeedHomeCard extends StatefulWidget {
-  const _SpeedHomeCard({
+class SpeedHomeCard extends StatefulWidget {
+  const SpeedHomeCard({
+    super.key,
     required this.level,
     required this.initial,
     required this.onStart,
@@ -1298,10 +1299,10 @@ class _SpeedHomeCard extends StatefulWidget {
   final Future<void> Function(SpeedConfig config) onStart;
 
   @override
-  State<_SpeedHomeCard> createState() => _SpeedHomeCardState();
+  State<SpeedHomeCard> createState() => _SpeedHomeCardState();
 }
 
-class _SpeedHomeCardState extends State<_SpeedHomeCard> {
+class _SpeedHomeCardState extends State<SpeedHomeCard> {
   late SpeedConfig _config;
 
   @override
@@ -1311,7 +1312,7 @@ class _SpeedHomeCardState extends State<_SpeedHomeCard> {
   }
 
   @override
-  void didUpdateWidget(covariant _SpeedHomeCard oldWidget) {
+  void didUpdateWidget(covariant SpeedHomeCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.level != widget.level) _config = widget.initial;
   }
@@ -1323,7 +1324,9 @@ class _SpeedHomeCardState extends State<_SpeedHomeCard> {
     final theme = Theme.of(context);
     final summary = _config.summary(language: t.language);
     final examples = speedExamplePrompts(_config, widget.level);
-    final example = examples.isEmpty ? null : examples.first;
+    final shown = _config.operation == 'mixed'
+        ? examples.take(3).toList()
+        : examples.take(1).toList();
     final radius = BorderRadius.circular(AppSpace.rLg);
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -1378,17 +1381,30 @@ class _SpeedHomeCardState extends State<_SpeedHomeCard> {
                 ),
                 const SizedBox(height: AppSpace.s16),
                 Text(summary, style: theme.textTheme.bodyMedium),
-                if (example != null) ...[
+                if (shown.isNotEmpty) ...[
                   const SizedBox(height: AppSpace.s24),
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Expanded(
-                        child: MathText(
-                          text: example,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colors.textMuted,
-                            fontWeight: FontWeight.w500,
-                          ),
+                        child: Row(
+                          children: [
+                            for (var i = 0; i < shown.length; i++) ...[
+                              if (i > 0) const SizedBox(width: AppSpace.s12),
+                              Flexible(
+                                child: Text(
+                                  shown[i],
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  softWrap: false,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: colors.textMuted,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                       const SizedBox(width: AppSpace.s12),

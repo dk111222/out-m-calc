@@ -4,7 +4,9 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../domain/catalog.dart';
+import '../domain/core.dart';
 import '../domain/engine.dart';
+import '../domain/error_question.dart';
 
 Future<Uint8List> buildWorksheet({
   required Trick trick,
@@ -93,9 +95,7 @@ Future<Uint8List> buildCertificate({
       build: (context) => pw.Center(
         child: pw.Container(
           padding: const pw.EdgeInsets.all(32),
-          decoration: pw.BoxDecoration(
-            border: pw.Border.all(width: 2),
-          ),
+          decoration: pw.BoxDecoration(border: pw.Border.all(width: 2)),
           child: pw.Column(
             mainAxisSize: pw.MainAxisSize.min,
             children: [
@@ -104,7 +104,10 @@ Future<Uint8List> buildCertificate({
                 style: pw.TextStyle(font: strong, fontSize: 28),
               ),
               pw.SizedBox(height: 16),
-              pw.Text(learnerName, style: pw.TextStyle(font: strong, fontSize: 22)),
+              pw.Text(
+                learnerName,
+                style: pw.TextStyle(font: strong, fontSize: 22),
+              ),
               pw.SizedBox(height: 12),
               pw.Text(title, style: const pw.TextStyle(fontSize: 16)),
               pw.SizedBox(height: 12),
@@ -113,6 +116,130 @@ Future<Uint8List> buildCertificate({
           ),
         ),
       ),
+    ),
+  );
+  return doc.save();
+}
+
+/// One filtered mistake, ready for the PDF. The practice day is only a sort
+/// key so the sheet matches the list, and it is not part of the row.
+class MistakePdfRow {
+  const MistakePdfRow({
+    required this.problem,
+    required this.correct,
+    required this.fixed,
+  });
+
+  final String problem;
+  final String correct;
+  final bool fixed;
+}
+
+List<MistakePdfRow> mistakePdfRows(List<ErrorQuestion> questions) {
+  final groups = <String, List<ErrorQuestion>>{};
+  for (final item in questions) {
+    groups
+        .putIfAbsent(formatYmd(item.practiceTime.toLocal()), () => [])
+        .add(item);
+  }
+  final days = groups.keys.toList()..sort((a, b) => b.compareTo(a));
+  return [
+    for (final day in days)
+      for (final item in groups[day]!)
+        MistakePdfRow(
+          problem: item.userAnswer.isEmpty
+              ? item.question
+              : '${item.question} = ${item.userAnswer}',
+          correct: item.rightAnswer,
+          fixed: item.isMastered,
+        ),
+  ];
+}
+
+/// Letter PDF of the mistakes currently on screen. No dates.
+///
+/// [cjk] is the Noto Sans SC subset in assets/fonts (OFL). Source Sans draws
+/// the math; Noto draws Chinese names and labels.
+Future<Uint8List> buildMistakePdf({
+  required String title,
+  required String childName,
+  required String problemLabel,
+  required String correctLabel,
+  required String fixedLabel,
+  required String openLabel,
+  required String separator,
+  required List<ErrorQuestion> questions,
+  required ByteData regular,
+  required ByteData bold,
+  required ByteData cjk,
+}) async {
+  final base = pw.Font.ttf(regular);
+  final strong = pw.Font.ttf(bold);
+  final han = pw.Font.ttf(cjk);
+  final fallback = [han];
+  final rows = mistakePdfRows(questions);
+  final doc = pw.Document();
+  doc.addPage(
+    pw.MultiPage(
+      pageFormat: PdfPageFormat.letter,
+      margin: const pw.EdgeInsets.fromLTRB(48, 48, 48, 48),
+      theme: pw.ThemeData.withFont(
+        base: base,
+        bold: strong,
+        fontFallback: fallback,
+      ),
+      build: (context) => [
+        pw.Text(
+          title,
+          style: pw.TextStyle(
+            font: strong,
+            fontSize: 22,
+            fontFallback: fallback,
+          ),
+        ),
+        if (childName.isNotEmpty) ...[
+          pw.SizedBox(height: 6),
+          pw.Text(
+            childName,
+            style: pw.TextStyle(
+              font: strong,
+              fontSize: 16,
+              fontFallback: fallback,
+            ),
+          ),
+        ],
+        pw.SizedBox(height: 16),
+        for (var index = 0; index < rows.length; index++)
+          pw.Padding(
+            padding: const pw.EdgeInsets.only(bottom: 12),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Row(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Expanded(
+                      child: pw.Text(
+                        '${index + 1}. $problemLabel$separator${rows[index].problem}',
+                        style: pw.TextStyle(fontFallback: fallback),
+                      ),
+                    ),
+                    pw.SizedBox(width: 12),
+                    pw.Text(
+                      rows[index].fixed ? fixedLabel : openLabel,
+                      style: pw.TextStyle(font: strong, fontFallback: fallback),
+                    ),
+                  ],
+                ),
+                pw.SizedBox(height: 4),
+                pw.Text(
+                  '$correctLabel$separator${rows[index].correct}',
+                  style: pw.TextStyle(fontFallback: fallback),
+                ),
+              ],
+            ),
+          ),
+      ],
     ),
   );
   return doc.save();

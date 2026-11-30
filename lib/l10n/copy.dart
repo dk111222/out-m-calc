@@ -162,10 +162,12 @@ class Copy {
   String get allTricks => pick('技巧', 'Tricks');
   String get facts => pick('口算', 'Facts');
   String get wrongProblems => pick('错题集', 'Mistake book');
-  String get saveToMistakeBook =>
-      pick('保存到错题集', 'Save to the mistake book');
+  String get saveToMistakeBook => pick('保存到错题集', 'Save to the mistake book');
   String get errorEmpty => pick('太棒啦，没有错题🎉', 'Nice work, no mistakes.');
   String get markMastered => pick('标记已掌握', 'Mark as learned');
+  String get swipeCorrect => pick('已订正', 'Corrected');
+  String get swipeReopen => pick('未订正', 'Not fixed');
+  String get swipeDelete => pick('删除', 'Delete');
   String get deleteThisWrong => pick('删除这条错题', 'Delete this mistake');
   String get batchManage => pick('管理', 'Manage');
   String get batchDone => pick('完成', 'Done');
@@ -180,6 +182,8 @@ class Copy {
   String get last30Days => pick('最近30天', 'Last 30 days');
   String get allTime => pick('全部', 'All');
   String get filterTitle => pick('筛选', 'Filter');
+  String get exportPdf => pick('导出 PDF', 'Export PDF');
+  String get exportPdfFailed => pick('暂时无法导出 PDF', 'Could not export the PDF');
   String get errorStatus => pick('错题状态', 'Status');
   String get errorTime => pick('时间', 'Time');
   String get masteredTag => pick('已掌握', 'Learned');
