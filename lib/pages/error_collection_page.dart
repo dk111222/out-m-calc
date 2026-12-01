@@ -155,12 +155,13 @@ class _ErrorCollectionPageState extends ConsumerState<ErrorCollectionPage> {
     await _load();
   }
 
-  Future<void> _exportPdf(
-    List<ErrorQuestion> questions,
-    String childName,
-  ) async {
+  Future<void> _exportPdf(List<ErrorQuestion> questions) async {
     if (_exporting || questions.isEmpty || !mounted) return;
     final t = Copy.of(context);
+    final locale = WorksheetLocale(
+      languageCode: t.language,
+      countryCode: View.of(context).platformDispatcher.locale.countryCode,
+    );
     setState(() => _exporting = true);
     try {
       final regular = await rootBundle.load(
@@ -170,15 +171,11 @@ class _ErrorCollectionPageState extends ConsumerState<ErrorCollectionPage> {
         'assets/fonts/SourceSans3-Semibold.ttf',
       );
       final cjk = await rootBundle.load('assets/fonts/NotoSansSC-Regular.ttf');
+      final issued = DateTime.now();
       final bytes = await buildMistakePdf(
-        title: t.wrongProblems,
-        childName: childName,
-        problemLabel: t.pick('错题原题', 'Problem'),
-        correctLabel: t.pick('正确值', 'Correct'),
-        fixedLabel: t.swipeCorrect,
-        openLabel: t.swipeReopen,
-        separator: t.zh ? '：' : ': ',
         questions: questions,
+        locale: locale,
+        issuedOn: issued,
         regular: regular,
         bold: bold,
         cjk: cjk,
@@ -186,7 +183,8 @@ class _ErrorCollectionPageState extends ConsumerState<ErrorCollectionPage> {
       if (!mounted) return;
       await Printing.layoutPdf(
         onLayout: (_) async => bytes,
-        name: 'stepmath-mistakes.pdf',
+        name: worksheetFileName(issued),
+        dynamicLayout: false,
       );
     } catch (_) {
       if (!mounted) return;
@@ -279,7 +277,7 @@ class _ErrorCollectionPageState extends ConsumerState<ErrorCollectionPage> {
             tooltip: t.exportPdf,
             onPressed: _loading || _exporting || questions.isEmpty
                 ? null
-                : () => _exportPdf(questions, childName),
+                : () => _exportPdf(questions),
             icon: const Icon(Icons.picture_as_pdf_outlined),
           ),
           IconButton(

@@ -127,7 +127,9 @@ class HiveAppStore implements AppStore {
     await _learners.clear();
     final notes = [
       for (final key in _settings.keys)
-        if (key is String && key.startsWith('report-note:')) key,
+        if (key is String &&
+            (key.startsWith('report-note:') || key.startsWith('speed-setup:')))
+          key,
     ];
     if (notes.isNotEmpty) await _settings.deleteAll(notes);
     await _settings.delete('device');
@@ -161,6 +163,7 @@ class HiveAppStore implements AppStore {
     await _deleteWhere(_certificates, (map) => map['learnerId'] == id);
     await _deleteWhere(_training, (map) => map['learnerId'] == id);
     await _settings.delete('report-note:$id');
+    await _settings.delete('speed-setup:$id');
     await _learners.delete(id);
     final settings = await readSettings();
     if (settings.activeLearnerId == id) {
@@ -510,6 +513,20 @@ class HiveAppStore implements AppStore {
       return;
     }
     await _settings.put('report-note:$learnerId', {'text': text});
+  }
+
+  @override
+  Future<SpeedConfig?> readSpeedSetup(String learnerId) async {
+    _check(learnerId);
+    final raw = _settings.get('speed-setup:$learnerId');
+    if (raw == null) return null;
+    return SpeedConfig.fromJson(Map<String, dynamic>.from(raw));
+  }
+
+  @override
+  Future<void> saveSpeedSetup(String learnerId, SpeedConfig config) async {
+    _check(learnerId);
+    await _settings.put('speed-setup:$learnerId', config.toJson());
   }
 }
 

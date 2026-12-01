@@ -41,6 +41,7 @@ class AppController extends ChangeNotifier {
   DeviceSettings settings = DeviceSettings.fresh();
   Copy get copy => Copy(settings.language);
   List<Learner> learners = [];
+  Map<String, SpeedConfig> speedSetups = {};
   SessionSnapshot? snapshot;
   DailyPracticeTally _finishedDaily = const DailyPracticeTally();
   int _dailyStars = 0;
@@ -180,6 +181,7 @@ class AppController extends ChangeNotifier {
       if (learners.every((learner) => learner.id != activeLearnerId)) {
         activeLearnerId = learners.isEmpty ? null : learners.first.id;
       }
+      await _loadSpeedSetups();
       await _roll();
       // Enter the child session once, then load the open round a single time.
       if (activeLearnerId != null) {
@@ -192,6 +194,34 @@ class AppController extends ChangeNotifier {
     } catch (_) {
       bootError = copy.couldNotSave;
       ready = true;
+    }
+    notifyListeners();
+  }
+
+  Future<void> _loadSpeedSetups() async {
+    final next = <String, SpeedConfig>{};
+    for (final learner in learners) {
+      final saved = await store.readSpeedSetup(learner.id);
+      if (saved != null) next[learner.id] = saved;
+    }
+    speedSetups = next;
+  }
+
+  /// The speed card for this child. A first visit uses the grade default.
+  SpeedConfig speedConfigFor(Learner learner) {
+    return speedSetupFor(speedSetups[learner.id], learner.grade);
+  }
+
+  /// Keeps the speed setup on this device so the next open restores it.
+  Future<void> rememberSpeedConfig(String learnerId, SpeedConfig config) async {
+    final grade = learnerById(learnerId)?.grade ?? '1';
+    final next = speedSetupFor(config, grade);
+    speedSetups = {...speedSetups, learnerId: next};
+    try {
+      await store.saveSpeedSetup(learnerId, next);
+      banner = null;
+    } catch (_) {
+      banner = copy.couldNotSave;
     }
     notifyListeners();
   }
@@ -777,6 +807,7 @@ class AppController extends ChangeNotifier {
     await store.wipe();
     settings = await store.readSettings();
     learners = [];
+    speedSetups = {};
     snapshot = null;
     _finishedDaily = const DailyPracticeTally();
     _dailyStars = 0;
@@ -818,6 +849,7 @@ class AppController extends ChangeNotifier {
       return false;
     }
     learners = await store.readLearners();
+    speedSetups.remove(id);
     if (learners.every((learner) => learner.id != activeLearnerId)) {
       activeLearnerId = learners.isEmpty ? null : learners.first.id;
     }

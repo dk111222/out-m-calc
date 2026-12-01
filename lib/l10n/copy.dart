@@ -259,10 +259,12 @@ class Copy {
   String get timeLeft => pick('剩余时间', 'Time left');
   String get elapsed => pick('总用时', 'Total time');
   String get problemsLeft => pick('剩余题数', 'Problems left');
-  String get clockStopped => pick(
-    '计时已暂停。同一道题还在。',
-    'The clock is stopped. The same problem is waiting.',
+  String get breakTitle => pick('歇一小会儿', 'Take a little break');
+  String get breakBody => pick(
+    '伸个懒腰，深呼吸，准备好了就回来。',
+    'Stretch, breathe, come back when you\'re ready.',
   );
+  String get breakReady => pick('我准备好啦', "I'm ready");
   String nCorrect(int count) => pick('$count 题正确', '$count correct');
   String get newBest => pick('新的个人最好', 'New personal best');
   String best(int count) => pick('个人最好：$count', 'Personal best: $count');

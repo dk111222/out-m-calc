@@ -721,7 +721,7 @@ class DrillBoard extends StatelessWidget {
         (entry == null ? 0 : 56) +
         (tally == null && clock == null ? 0 : 24) +
         AppSpace.s16 +
-        AppSpace.minTarget +
+        _modeSwitchExtent +
         AppSpace.s8;
     final fitted = (height - used - 48) / 4;
     if (!fitted.isFinite) return natural;
@@ -740,6 +740,120 @@ class DrillBoard extends StatelessWidget {
     if (prompt.contains('?')) return prompt.replaceFirst('?', answer);
     if (prompt.contains('=')) return prompt;
     return '$prompt = $answer';
+  }
+}
+
+/// Drawn size of one input-mode switch. A narrow row scales the pair down,
+/// but not below [AppSpace.minTarget], so the hit target stays easy to tap.
+const _modeSwitchExtent = 72.0;
+
+({double extent, double gap}) _modeSwitchSlot(double width) {
+  const gap = AppSpace.s16;
+  if (!width.isFinite || width >= _modeSwitchExtent * 2 + gap) {
+    return (extent: _modeSwitchExtent, gap: gap);
+  }
+  final withGap = (width - gap) / 2;
+  if (withGap >= AppSpace.minTarget) {
+    return (extent: withGap, gap: gap);
+  }
+  final tight = width / 2;
+  if (tight >= AppSpace.minTarget) return (extent: tight, gap: 0);
+  return (extent: AppSpace.minTarget, gap: 0);
+}
+
+class _ModeSwitch extends StatefulWidget {
+  const _ModeSwitch({
+    required this.selected,
+    required this.label,
+    required this.onTap,
+    required this.extent,
+    required this.child,
+  });
+
+  final bool selected;
+  final String label;
+  final VoidCallback onTap;
+  final double extent;
+  final Widget child;
+
+  @override
+  State<_ModeSwitch> createState() => _ModeSwitchState();
+}
+
+class _ModeSwitchState extends State<_ModeSwitch> {
+  bool _pressed = false;
+
+  static const _restFill = Color(0xFFF7F1E8);
+  static const _restBorder = Color(0xFFE9E1D7);
+  static const _restInk = Color(0xFF8A7F73);
+  static const _activeFill = Color(0xFF7FD8C0);
+
+  void _setPressed(bool value) {
+    if (_pressed == value) return;
+    setState(() => _pressed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = widget.selected;
+    final ink = selected ? Colors.white : _restInk;
+    final radius = BorderRadius.circular(AppSpace.rMd);
+    final textStyle =
+        (Theme.of(context).textTheme.titleMedium ?? const TextStyle()).copyWith(
+          color: ink,
+          fontSize: 22,
+          fontWeight: FontWeight.w600,
+          height: 1,
+        );
+    return Tooltip(
+      message: widget.label,
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: widget.label,
+        onTap: widget.onTap,
+        excludeSemantics: true,
+        child: AnimatedScale(
+          scale: _pressed ? 0.96 : 1,
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
+          child: Material(
+            color: selected ? _activeFill : _restFill,
+            elevation: 0,
+            shadowColor: Colors.transparent,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: radius,
+              side: selected
+                  ? BorderSide.none
+                  : const BorderSide(color: _restBorder, width: 1.5),
+            ),
+            child: InkWell(
+              customBorder: RoundedRectangleBorder(borderRadius: radius),
+              excludeFromSemantics: true,
+              splashFactory: NoSplash.splashFactory,
+              splashColor: Colors.transparent,
+              highlightColor: Colors.transparent,
+              hoverColor: Colors.transparent,
+              onHighlightChanged: _setPressed,
+              onTap: widget.onTap,
+              child: SizedBox(
+                width: widget.extent,
+                height: widget.extent,
+                child: IconTheme(
+                  data: IconThemeData(color: ink, size: 32),
+                  child: DefaultTextStyle(
+                    style: textStyle,
+                    textAlign: TextAlign.center,
+                    child: Center(child: widget.child),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -803,52 +917,6 @@ class _AnswerEntryState extends State<AnswerEntry> {
       );
     }
 
-    Widget modeButton({
-      required IconData icon,
-      required double iconSize,
-      required String tooltip,
-      required bool selected,
-      required VoidCallback onTap,
-    }) {
-      const extent = 56.0;
-      final radius = BorderRadius.circular(AppSpace.rMd);
-      final fill = selected ? colors.accentInk : colors.surface;
-      final iconColor = selected
-          ? (ThemeData.estimateBrightnessForColor(fill) == Brightness.dark
-                ? Colors.white
-                : colors.onAccent)
-          : (Theme.of(context).brightness == Brightness.dark
-                ? colors.textMuted
-                : const Color(0xFFC4B6AA));
-      return Tooltip(
-        message: tooltip,
-        child: Semantics(
-          button: true,
-          selected: selected,
-          label: tooltip,
-          child: Material(
-            color: fill,
-            shape: RoundedRectangleBorder(
-              borderRadius: radius,
-              side: BorderSide(
-                color: selected ? fill : colors.border,
-                width: 1,
-              ),
-            ),
-            child: InkWell(
-              customBorder: RoundedRectangleBorder(borderRadius: radius),
-              onTap: onTap,
-              child: SizedBox(
-                width: extent,
-                height: extent,
-                child: Icon(icon, size: iconSize, color: iconColor),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
     return Align(
       alignment: Alignment.centerLeft,
       child: ConstrainedBox(
@@ -859,27 +927,49 @@ class _AnswerEntryState extends State<AnswerEntry> {
           children: [
             Row(
               children: [
-                modeButton(
-                  icon: Icons.onetwothree,
-                  iconSize: 22,
-                  tooltip: t.numbers,
-                  selected: !handwriting,
-                  onTap: () => setState(() => answerByHandwriting = false),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final slot = _modeSwitchSlot(constraints.maxWidth);
+                      return Align(
+                        alignment: Alignment.centerLeft,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _ModeSwitch(
+                              extent: slot.extent,
+                              selected: !handwriting,
+                              label: 'Switch to number keyboard',
+                              onTap: () =>
+                                  setState(() => answerByHandwriting = false),
+                              child: const Text(
+                                '123',
+                                maxLines: 1,
+                                softWrap: false,
+                              ),
+                            ),
+                            SizedBox(width: slot.gap),
+                            _ModeSwitch(
+                              extent: slot.extent,
+                              selected: handwriting,
+                              label: 'Switch to handwriting input',
+                              onTap: () {
+                                setState(() => answerByHandwriting = true);
+                                unawaited(
+                                  warmHandwriting().then(
+                                    (_) {},
+                                    onError: (Object _) {},
+                                  ),
+                                );
+                              },
+                              child: const Icon(Icons.draw, size: 32),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
                 ),
-                const SizedBox(width: AppSpace.s8),
-                modeButton(
-                  icon: Icons.draw,
-                  iconSize: 26,
-                  tooltip: t.handwriting,
-                  selected: handwriting,
-                  onTap: () {
-                    setState(() => answerByHandwriting = true);
-                    unawaited(
-                      warmHandwriting().then((_) {}, onError: (Object _) {}),
-                    );
-                  },
-                ),
-                const Spacer(),
                 IconButton(
                   tooltip: t.clearWriting,
                   style: pressStyle(colors.danger),

@@ -31,5 +31,7 @@ abstract class AppStore {
   Future<List<TrainingPractice>> readTraining(String learnerId, DateTime now);
   Future<String> readReportNote(String learnerId);
   Future<void> saveReportNote(String learnerId, String note);
+  Future<SpeedConfig?> readSpeedSetup(String learnerId);
+  Future<void> saveSpeedSetup(String learnerId, SpeedConfig config);
   void setSession({required bool childMode, String? learnerId});
 }

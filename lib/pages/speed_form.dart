@@ -19,7 +19,7 @@ class SpeedForm extends StatelessWidget {
   final ValueChanged<SpeedConfig> onChanged;
   final String level;
 
-  static const counts = [5, 10, 15, 20, 30];
+  static const counts = speedCountSteps;
   static const digits = [1, 2, 3, 4];
 
   List<String> get operations => operationsFor(level);

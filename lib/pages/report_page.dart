@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -44,7 +45,9 @@ class _ChildSource {
 }
 
 class _ChildrenReportPageState extends ConsumerState<ChildrenReportPage> {
-  final _shot = GlobalKey();
+  final _header = GlobalKey();
+  final _span = GlobalKey();
+  final _blocks = _ReportBlocks();
   var _loading = true;
   String? _error;
   var _month = false;
@@ -136,16 +139,26 @@ class _ChildrenReportPageState extends ConsumerState<ChildrenReportPage> {
     if (mounted) context.go('/speed/run');
   }
 
-  Future<void> _export({required bool share}) async {
+  Future<Uint8List?> _capture(GlobalKey key) async {
     final boundary =
-        _shot.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-    if (boundary == null || _sharing) return;
+        key.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+    if (boundary == null) return null;
+    final image = await boundary.toImage(pixelRatio: 2);
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    return data?.buffer.asUint8List();
+  }
+
+  Future<void> _export({required bool share}) async {
+    if (_sharing) return;
     setState(() => _sharing = true);
     try {
-      final image = await boundary.toImage(pixelRatio: 2);
-      final data = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (data == null) throw StateError('empty');
-      final pdf = await reportImagePdf(data.buffer.asUint8List());
+      final pngs = <Uint8List>[];
+      for (final key in [_header, _span, ..._blocks.keys]) {
+        final png = await _capture(key);
+        if (png != null) pngs.add(png);
+      }
+      if (pngs.isEmpty) throw StateError('empty');
+      final pdf = await reportCardsPdf(pngs);
       if (share) {
         await Printing.sharePdf(bytes: pdf, filename: 'stepmath-report.pdf');
       } else {
@@ -191,39 +204,29 @@ class _ChildrenReportPageState extends ConsumerState<ChildrenReportPage> {
           ? const SkeletonBlock()
           : _children.isEmpty
           ? Text(t.addLearnerFirst)
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+          : child == null || report == null
+          ? const SizedBox.shrink()
+          : Stack(
               children: [
-                if (child != null) ...[
-                  _SelectedChildCard(
-                    child: child,
-                    share: canShare
-                        ? IconButton(
-                            tooltip: text.share,
-                            onPressed: () => _export(share: true),
-                            icon: const Icon(Icons.share_outlined),
-                          )
-                        : null,
-                    exportPdf: canShare
-                        ? IconButton(
-                            tooltip: text.exportPdf,
-                            onPressed: () => _export(share: false),
-                            icon: const Icon(Icons.picture_as_pdf_outlined),
-                          )
-                        : null,
-                  ),
-                  const SizedBox(height: AppSpace.s12),
-                ],
-                _SpanBar(
-                  month: _month,
-                  text: text,
-                  onMonth: (month) => setState(() => _month = month),
-                ),
-                const SizedBox(height: AppSpace.s12),
-                if (child != null && report != null)
-                  RepaintBoundary(
-                    key: _shot,
-                    child: _ReportBody(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    RepaintBoundary(
+                      key: _header,
+                      child: _SelectedChildCard(child: child, text: text),
+                    ),
+                    const SizedBox(height: AppSpace.s12),
+                    RepaintBoundary(
+                      key: _span,
+                      child: _SpanBar(
+                        month: _month,
+                        text: text,
+                        onMonth: (month) => setState(() => _month = month),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpace.s12),
+                    _ReportBody(
+                      blocks: _blocks,
                       child: child,
                       report: report,
                       month: _month,
@@ -239,6 +242,27 @@ class _ChildrenReportPageState extends ConsumerState<ChildrenReportPage> {
                         }
                         if (context.mounted) context.go('/review');
                       },
+                    ),
+                  ],
+                ),
+                if (canShare)
+                  Positioned(
+                    top: 0,
+                    right: 0,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: text.share,
+                          onPressed: () => _export(share: true),
+                          icon: const Icon(Icons.share_outlined),
+                        ),
+                        IconButton(
+                          tooltip: text.exportPdf,
+                          onPressed: () => _export(share: false),
+                          icon: const Icon(Icons.picture_as_pdf_outlined),
+                        ),
+                      ],
                     ),
                   ),
               ],
@@ -277,11 +301,14 @@ class _ReportText {
     if (report.quiet) return '';
     if (focus != null) {
       return pick(
-        '这个周期可以多练练${skill(focus)}。',
-        'Focus on ${skill(focus)} this period.',
+        '这个周期，${skill(focus)}可以再多练一练，你已经做得很好啦。',
+        'A little more ${skill(focus)} this period is enough. You are doing well.',
       );
     }
-    return pick('保持现在的节奏就好。', 'Keep this pace going this period.');
+    return pick(
+      '这个节奏很适合你，照这样练就很棒。',
+      'This pace suits you. Keeping it up is wonderful.',
+    );
   }
 
   String get emptyTitle => pick('这个周期还没有练习。', 'No practice this period.');
@@ -433,41 +460,35 @@ class _LineToggle<T> extends StatelessWidget {
 }
 
 class _SelectedChildCard extends StatelessWidget {
-  const _SelectedChildCard({
-    required this.child,
-    this.share,
-    this.exportPdf,
-  });
+  const _SelectedChildCard({required this.child, required this.text});
 
   final _ChildSource child;
-  final Widget? share;
-  final Widget? exportPdf;
+  final _ReportText text;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Stack(
-          alignment: Alignment.topCenter,
-          clipBehavior: Clip.none,
-          children: [
-            ChildAvatar(id: child.avatar, size: childPortraitSize),
-            if (share != null || exportPdf != null)
-              Positioned(
-                top: 0,
-                right: 0,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [?share, ?exportPdf],
-                ),
-              ),
-          ],
-        ),
+        Center(child: ChildAvatar(id: child.avatar, size: childPortraitSize)),
         const SizedBox(height: AppSpace.s12),
-        ChildNameGrade(
-          name: child.name,
-          gradeLabel: Copy.of(context).grade(child.grade),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: ChildNameGrade(
+                name: child.name,
+                gradeLabel: Copy.of(context).grade(child.grade),
+              ),
+            ),
+            const SizedBox(width: AppSpace.s8),
+            Text(
+              text.streak(child.streak),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
         ),
       ],
     );
@@ -483,8 +504,20 @@ List<SkillStat> _skills(LearningReport report) {
   return report.operations;
 }
 
+class _ReportBlocks {
+  final overview = GlobalKey();
+  final chart = GlobalKey();
+  final skills = GlobalKey();
+  final wrongs = GlobalKey();
+  final badges = GlobalKey();
+  final empty = GlobalKey();
+
+  List<GlobalKey> get keys => [overview, chart, empty, skills, wrongs, badges];
+}
+
 class _ReportBody extends StatelessWidget {
   const _ReportBody({
+    required this.blocks,
     required this.child,
     required this.report,
     required this.month,
@@ -495,6 +528,7 @@ class _ReportBody extends StatelessWidget {
     required this.onWrongs,
   });
 
+  final _ReportBlocks blocks;
   final _ChildSource child;
   final LearningReport report;
   final bool month;
@@ -512,55 +546,73 @@ class _ReportBody extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _OverviewCard(child: child, report: report, text: text),
+          RepaintBoundary(
+            key: blocks.overview,
+            child: _OverviewCard(report: report, text: text),
+          ),
           if (report.quiet) ...[
             const SizedBox(height: AppSpace.s12),
-            _EmptyReport(
-              report: report,
-              text: text,
-              onStart: () => onStart(dailyPractice(child.grade), 'daily'),
+            RepaintBoundary(
+              key: blocks.empty,
+              child: _EmptyReport(
+                report: report,
+                text: text,
+                onStart: () => onStart(dailyPractice(child.grade), 'daily'),
+              ),
             ),
           ] else ...[
             const SizedBox(height: AppSpace.s12),
-            _ChartCard(
-              report: report,
-              month: month,
-              metric: metric,
-              text: text,
-              onMetric: onMetric,
+            RepaintBoundary(
+              key: blocks.chart,
+              child: _ChartCard(
+                report: report,
+                month: month,
+                metric: metric,
+                text: text,
+                onMetric: onMetric,
+              ),
             ),
             if (_skills(report).isNotEmpty) ...[
               const SizedBox(height: AppSpace.s12),
-              _Section(
-                title: text.operations,
-                child: Column(
-                  children: [
-                    for (final stat in _skills(report))
-                      _SkillRow(
-                        stat: stat,
-                        label: text.skill(stat.key),
-                        text: text,
-                      ),
-                  ],
+              RepaintBoundary(
+                key: blocks.skills,
+                child: _Section(
+                  title: text.operations,
+                  child: Column(
+                    children: [
+                      for (final stat in _skills(report))
+                        _SkillRow(
+                          stat: stat,
+                          label: text.skill(stat.key),
+                          text: text,
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ],
             if (report.topWrongs.isNotEmpty) ...[
               const SizedBox(height: AppSpace.s12),
-              _Section(
-                title: text.wrongs,
-                child: _WrongBlock(
-                  report: report,
-                  text: text,
-                  onWrongs: onWrongs,
+              RepaintBoundary(
+                key: blocks.wrongs,
+                child: _Section(
+                  title: text.wrongs,
+                  child: _WrongBlock(
+                    report: report,
+                    text: text,
+                    onWrongs: onWrongs,
+                  ),
                 ),
               ),
             ],
             if (report.badges.isNotEmpty) ...[
               const SizedBox(height: AppSpace.s12),
-              _Section(
-                title: text.badges,
-                child: _Badges(report: report, text: text),
+              RepaintBoundary(
+                key: blocks.badges,
+                child: _Section(
+                  title: text.badges,
+                  child: _Badges(report: report, text: text),
+                ),
               ),
             ],
           ],
@@ -571,13 +623,8 @@ class _ReportBody extends StatelessWidget {
 }
 
 class _OverviewCard extends StatelessWidget {
-  const _OverviewCard({
-    required this.child,
-    required this.report,
-    required this.text,
-  });
+  const _OverviewCard({required this.report, required this.text});
 
-  final _ChildSource child;
   final LearningReport report;
   final _ReportText text;
 
@@ -590,8 +637,6 @@ class _OverviewCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(text.streak(child.streak), style: theme.textTheme.bodySmall),
-          const SizedBox(height: AppSpace.s8),
           Row(
             children: [
               _Figure(
@@ -620,7 +665,13 @@ class _OverviewCard extends StatelessWidget {
               ),
               child: Padding(
                 padding: const EdgeInsets.all(AppSpace.s12),
-                child: Text(sentence, style: theme.textTheme.bodyMedium),
+                child: Text(
+                  sentence,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium,
+                ),
               ),
             ),
           ],

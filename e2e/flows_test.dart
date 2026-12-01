@@ -240,7 +240,7 @@ void main() {
     await speed.start(speedDefault('3'));
     GoRouter.of(tester.element(find.text('首页'))).go('/speed/run');
     await settle(tester);
-    expect(find.text('总用时'), findsOneWidget);
+    expect(find.byTooltip('暂停'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 1300));
     final shown = clockLabel(speed.view!.elapsedMs);
     expect(shown, isNot('00:00'));
@@ -249,7 +249,10 @@ void main() {
     expect(find.text(prompt), findsOneWidget);
     await tester.tap(find.byTooltip('暂停'));
     await settle(tester);
-    expect(find.text('计时已暂停。同一道题还在。'), findsOneWidget);
+    expect(find.text('歇一小会儿'), findsOneWidget);
+    expect(find.text('伸个懒腰，深呼吸，准备好了就回来。'), findsOneWidget);
+    expect(find.text('我准备好啦'), findsOneWidget);
+    expect(find.text('已暂停'), findsNothing);
     expect(find.text(prompt), findsNothing);
     await speed.leave();
   });

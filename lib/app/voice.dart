@@ -65,6 +65,33 @@ class VoiceCue {
     if (!zh) await _speakClips(prompt, token);
   }
 
+  /// Reads [text] as written, in [language], at the same rate as a problem.
+  /// A newer call stops the one already playing, so taps never pile up.
+  Future<void> speakSentence(String text, {required String language}) async {
+    final token = ++_token;
+    final code = language.toLowerCase();
+    final zh = code != 'en';
+    try {
+      final tts = _tts ??= FlutterTts();
+      await tts.awaitSpeakCompletion(true);
+      await tts.stop();
+      final device = PlatformDispatcher.instance.locale;
+      final same = device.languageCode.toLowerCase() == code;
+      final tag = ttsLanguageTag(
+        code,
+        countryCode: same ? device.countryCode : null,
+        scriptCode: same ? device.scriptCode : null,
+      );
+      var ready = await tts.setLanguage(tag);
+      if (ready != 1 && zh) ready = await tts.setLanguage('zh-CN');
+      if (ready != 1 && !zh) ready = await tts.setLanguage('en-US');
+      if (token != _token) return;
+      if (ready == 1) await tts.speak(text);
+    } catch (_) {
+      // The system voice is missing in tests and on some devices.
+    }
+  }
+
   Future<void> _speakClips(String prompt, int token) async {
     try {
       final player = _player(true);

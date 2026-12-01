@@ -11,6 +11,7 @@ import 'package:stepmath/pages/error_collection_page.dart';
 import 'package:stepmath/pages/home_pages.dart';
 import 'package:stepmath/pages/learn_pages.dart';
 import 'package:stepmath/pages/sign_in_page.dart';
+import 'package:stepmath/pages/speed_form.dart';
 import 'package:stepmath/app/theme.dart';
 import 'package:stepmath/ui/add_child_guide.dart';
 import 'package:stepmath/ui/avatars.dart';
@@ -372,6 +373,63 @@ void main() {
       expect(items.map((item) => item.prompt).toSet().length, greaterThan(1));
       expect(isDailyPractice(config, grade), isTrue);
     }
+  });
+
+  test('speed practice counts step from 10 to 60', () {
+    expect(SpeedForm.counts, [10, 20, 30, 40, 60]);
+    expect(speedDefault('1').limitValue, 20);
+    expect(
+      speedSetupFor(
+        speedDefault('1').copyWith(limitValue: 100),
+        '1',
+      ).limitValue,
+      20,
+    );
+    final items = buildSpeedQueue(
+      speedDefault('1').copyWith(limitValue: 60),
+      '1',
+      Random(1),
+    );
+    expect(items, hasLength(60));
+  });
+
+  test('speed settings stay after the app is opened again', () async {
+    final directory = await Directory.systemTemp.createTemp('stepmath-speed');
+    final catalog = Catalog.parse(
+      await File('assets/tricks/catalog.json').readAsString(),
+    );
+    final store = HiveAppStore();
+    await store.init(path: directory.path);
+    final app = AppController(store: store, catalog: catalog);
+    await app.boot();
+    expect(await app.signInAsGuest(), isNull);
+    expect(await app.createLearner(name: 'Ava', grade: '2'), isNull);
+    final learner = app.active!;
+    await app.rememberSpeedConfig(
+      learner.id,
+      speedDefault('2').copyWith(
+        operation: 'subtraction',
+        digitMin: 1,
+        digitMax: 3,
+        limitValue: 40,
+      ),
+    );
+    expect(app.speedConfigFor(app.active!).limitValue, 40);
+    expect(app.speedConfigFor(app.active!).operation, 'subtraction');
+    await store.close();
+
+    final again = HiveAppStore();
+    await again.init(path: directory.path);
+    final reopened = AppController(store: again, catalog: catalog);
+    await reopened.boot();
+    final restored = reopened.speedConfigFor(reopened.active!);
+    expect(restored.limitValue, 40);
+    expect(restored.operation, 'subtraction');
+    expect(restored.digitMin, 1);
+    expect(restored.digitMax, 3);
+    expect(restored.limitMode, 'count');
+    await again.close();
+    await directory.delete(recursive: true);
   });
 
   test('kindergarten daily practice covers the early number skills', () {
@@ -934,6 +992,7 @@ void main() {
 
   testWidgets('the current and next problems stay on screen', (tester) async {
     answerByHandwriting = false;
+    final semantics = tester.ensureSemantics();
     await tester.binding.setSurfaceSize(const Size(390, 640));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -975,9 +1034,50 @@ void main() {
     expect((submit.dy - zero.dy).abs(), lessThan(24));
     expect(find.text('删除'), findsNothing);
     expect(find.widgetWithText(FilledButton, '提交'), findsNothing);
-    expect(find.byIcon(Icons.onetwothree), findsOneWidget);
+    expect(find.text('123'), findsOneWidget);
     expect(find.byIcon(Icons.draw), findsOneWidget);
+    final number = find.bySemanticsLabel('Switch to number keyboard');
+    final handwriting = find.bySemanticsLabel('Switch to handwriting input');
+    expect(number, findsOneWidget);
+    expect(handwriting, findsOneWidget);
+    expect(tester.getSize(number), const Size(72, 72));
+    expect(tester.getSize(handwriting), const Size(72, 72));
+    final numberBox = tester.getRect(number);
+    final handwritingBox = tester.getRect(handwriting);
+    expect(handwritingBox.left - numberBox.right, 16);
+    expect(handwritingBox.top, numberBox.top);
+    final numberMaterial = tester.widget<Material>(
+      find.descendant(of: number, matching: find.byType(Material)),
+    );
+    final handwritingMaterial = tester.widget<Material>(
+      find.descendant(of: handwriting, matching: find.byType(Material)),
+    );
+    expect(numberMaterial.color, const Color(0xFF7FD8C0));
+    expect(numberMaterial.elevation, 0);
+    final numberShape = numberMaterial.shape! as RoundedRectangleBorder;
+    expect(numberShape.borderRadius, BorderRadius.circular(20));
+    expect(numberShape.side, BorderSide.none);
+    expect(handwritingMaterial.color, const Color(0xFFF7F1E8));
+    final handwritingShape =
+        handwritingMaterial.shape! as RoundedRectangleBorder;
+    expect(handwritingShape.borderRadius, BorderRadius.circular(20));
+    expect(
+      handwritingShape.side,
+      const BorderSide(color: Color(0xFFE9E1D7), width: 1.5),
+    );
+    final numberStyle = DefaultTextStyle.of(
+      tester.element(find.text('123')),
+    ).style;
+    expect(numberStyle.fontSize, 22);
+    expect(numberStyle.fontWeight, FontWeight.w600);
+    expect(numberStyle.color, Colors.white);
+    expect(tester.widget<Icon>(find.byIcon(Icons.draw)).size, 32);
+    expect(
+      IconTheme.of(tester.element(find.byIcon(Icons.draw))).color,
+      const Color(0xFF8A7F73),
+    );
     expect(find.byIcon(Icons.backspace_outlined), findsOneWidget);
+    semantics.dispose();
   });
 
   testWidgets('training can switch between numbers and handwriting', (
@@ -985,6 +1085,7 @@ void main() {
   ) async {
     addTearDown(() => answerByHandwriting = false);
     answerByHandwriting = false;
+    final semantics = tester.ensureSemantics();
     await tester.binding.setSurfaceSize(const Size(390, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -1003,7 +1104,7 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.byIcon(Icons.draw));
+    await tester.tap(find.bySemanticsLabel('Switch to handwriting input'));
     await tester.pump();
     expect(find.byType(Keypad), findsNothing);
     expect(find.byType(HandwritingPad), findsOneWidget);
@@ -1015,10 +1116,11 @@ void main() {
       ),
       findsOneWidget,
     );
-    await tester.tap(find.byIcon(Icons.onetwothree));
+    await tester.tap(find.bySemanticsLabel('Switch to number keyboard'));
     await tester.pump();
     expect(find.byType(Keypad), findsOneWidget);
     expect(find.byType(HandwritingPad), findsNothing);
+    semantics.dispose();
   });
 
   testWidgets('the first problem already reserves the previous line', (
@@ -2491,6 +2593,62 @@ void main() {
     }
   });
 
+  test('speed digit settings change the generated problems', () {
+    int width(int value) => value == 0 ? 1 : value.abs().toString().length;
+
+    final wide = speedDefault(
+      '1',
+    ).copyWith(operation: 'addition', digitMin: 3, digitMax: 3);
+    expect(speedPracticeDetail(wide, '1'), '3 位数的加法');
+    for (var i = 0; i < 20; i++) {
+      final problem = nextSpeedProblem(wide, '1', Random(i));
+      final match = RegExp(r'^(\d+) \+ (\d+)$').firstMatch(problem.prompt);
+      expect(match, isNotNull, reason: problem.prompt);
+      expect(width(int.parse(match!.group(1)!)), 3);
+      expect(width(int.parse(match.group(2)!)), 3);
+    }
+
+    final narrow = speedDefault(
+      '2',
+    ).copyWith(operation: 'subtraction', digitMin: 1, digitMax: 1);
+    for (var i = 0; i < 20; i++) {
+      final problem = nextSpeedProblem(narrow, '2', Random(i));
+      final match = RegExp(r'^(\d+) − (\d+)$').firstMatch(problem.prompt);
+      expect(match, isNotNull, reason: problem.prompt);
+      final left = int.parse(match!.group(1)!);
+      final right = int.parse(match.group(2)!);
+      expect(width(left), 1);
+      expect(width(right), 1);
+      expect(left, greaterThanOrEqualTo(right));
+    }
+
+    final factors = speedDefault(
+      '4',
+    ).copyWith(operation: 'multiplication', digitMin: 2, digitMax: 3);
+    for (var i = 0; i < 20; i++) {
+      final problem = nextSpeedProblem(factors, '4', Random(i));
+      final match = RegExp(r'^(\d+) × (\d+)$').firstMatch(problem.prompt);
+      expect(match, isNotNull, reason: problem.prompt);
+      expect(width(int.parse(match!.group(1)!)), inInclusiveRange(2, 3));
+      expect(width(int.parse(match.group(2)!)), inInclusiveRange(2, 3));
+    }
+
+    final division = speedDefault(
+      '3',
+    ).copyWith(operation: 'division', digitMin: 2, digitMax: 2);
+    for (var i = 0; i < 20; i++) {
+      final problem = nextSpeedProblem(division, '3', Random(i));
+      final match = RegExp(r'^(\d+) ÷ (\d+)$').firstMatch(problem.prompt);
+      expect(match, isNotNull, reason: problem.prompt);
+      final dividend = int.parse(match!.group(1)!);
+      final divisor = int.parse(match.group(2)!);
+      expect(width(dividend), 2);
+      expect(width(divisor), 2);
+      expect(divisor, greaterThan(0));
+      expect(dividend % divisor, 0);
+    }
+  });
+
   test('each grade stays inside its operations', () {
     final kindergarten = speedDefault('K');
     for (var i = 0; i < 20; i++) {
@@ -2759,19 +2917,16 @@ void main() {
     );
     final rows = mistakePdfRows([older, blank, newer]);
     expect(rows.map((row) => row.problem).toList(), [
-      '9 + 1',
-      '8 − 3 = 4',
-      '3 × 2 = 7',
+      '9 + 1 =',
+      '8 − 3 =',
+      '3 × 2 =',
     ]);
-    expect(rows[1].fixed, isTrue);
-    expect(rows[1].correct, '5');
-    expect(rows.last.correct, '6');
-    final sheet = rows
-        .map((row) => '${row.problem} ${row.correct} ${row.fixed}')
-        .join('\n');
+    final sheet = rows.map((row) => row.problem).join('\n');
     expect(sheet.contains('2026-11-01'), isFalse);
     expect(sheet.contains('2026-11-20'), isFalse);
     expect(sheet.contains('11-01'), isFalse);
+    expect(sheet.contains('= 4'), isFalse);
+    expect(sheet.contains('= 7'), isFalse);
 
     final regular = File(
       'assets/fonts/SourceSans3-Regular.ttf',
@@ -2781,14 +2936,9 @@ void main() {
     ).readAsBytesSync();
     final cjk = File('assets/fonts/NotoSansSC-Regular.ttf').readAsBytesSync();
     final bytes = await buildMistakePdf(
-      title: '错题集',
-      childName: '小米',
-      problemLabel: '错题原题',
-      correctLabel: '正确值',
-      fixedLabel: '已订正',
-      openLabel: '未订正',
-      separator: '：',
       questions: [older, blank, newer],
+      locale: const WorksheetLocale(languageCode: 'zh', countryCode: 'CN'),
+      issuedOn: DateTime(2026, 12, 1),
       regular: ByteData.sublistView(regular),
       bold: ByteData.sublistView(bold),
       cjk: ByteData.sublistView(cjk),
@@ -2797,6 +2947,10 @@ void main() {
     final saved = latin1.decode(bytes, allowInvalid: true);
     expect(saved.contains('2026-11-01'), isFalse);
     expect(saved.contains('2026-11-20'), isFalse);
+    expect(saved.contains('未订正'), isFalse);
+    expect(saved.contains('正确值'), isFalse);
+    expect(_pdfHas(bytes, '小米'), isFalse);
+    expect(_pdfHas(bytes, '错题集'), isTrue);
   });
 
   test('practice pdf lists every problem in the round', () async {
@@ -2814,13 +2968,113 @@ void main() {
     final cjk = File('assets/fonts/NotoSansSC-Regular.ttf').readAsBytesSync();
     final bytes = await buildPracticePdf(
       title: '每日一练',
-      childName: '小米',
       prompts: ['3 + 4', '8 − 3', '2 + ? = 5'],
+      locale: const WorksheetLocale(languageCode: 'zh', countryCode: 'CN'),
+      issuedOn: DateTime(2026, 12, 1),
       regular: ByteData.sublistView(regular),
       bold: ByteData.sublistView(bold),
       cjk: ByteData.sublistView(cjk),
     );
     expect(bytes.length, greaterThan(500));
+    expect(_pdfHas(bytes, '小米'), isFalse);
+    expect(_pdfHas(bytes, '每日一练'), isTrue);
+    expect(_pdfPageCount(bytes), 1);
+  });
+
+  test('a sheet uses two columns through 40 problems and three after that', () {
+    expect(sheetColumns(0), 2);
+    expect(sheetColumns(1), 2);
+    expect(sheetColumns(40), 2);
+    expect(sheetColumns(41), 3);
+    expect(sheetColumns(60), 3);
+    expect(sheetColumns(120), 3);
+    expect(
+      sheetRowGap(bodyHeight: 590, rowHeight: 20),
+      closeTo((590 - sheetRowSlack - 20 * 20) / 19, 0.01),
+    );
+    expect(
+      packSheetRows(
+        rowHeights: List.filled(25, 10),
+        rowGap: 0,
+        firstPageBody: 1000,
+        nextPageBody: 1000,
+        maxRows: sheetRowsPerPage,
+      ),
+      [
+        [for (var i = 0; i < 20; i++) i],
+        [20, 21, 22, 23, 24],
+      ],
+    );
+  });
+
+  test('a speed sheet stays on one page until a whole row no longer fits', () {
+    final packed = packSheetRows(
+      rowHeights: List.filled(7, 20),
+      rowGap: 12,
+      firstPageBody: 200,
+      nextPageBody: 240,
+    );
+    expect(packed, [
+      [0, 1, 2, 3, 4, 5],
+      [6],
+    ]);
+    expect(
+      packSheetRows(
+        rowHeights: List.filled(4, 20),
+        rowGap: 12,
+        firstPageBody: 200,
+        nextPageBody: 200,
+      ),
+      [
+        [0, 1, 2, 3],
+      ],
+    );
+
+    final prompts = [for (var i = 0; i < 20; i++) '${i + 1} + 1'];
+    Future<List<int>> sheet(WorksheetLocale locale) {
+      return buildPracticePdf(
+        title: locale.zh ? '速算训练' : 'Speed Practice',
+        prompts: prompts,
+        locale: locale,
+        issuedOn: DateTime(2026, 12, 1),
+        regular: ByteData.sublistView(_pdfRegular),
+        bold: ByteData.sublistView(_pdfBold),
+        cjk: ByteData.sublistView(_pdfCjk),
+      );
+    }
+
+    return sheet(const WorksheetLocale(languageCode: 'zh', countryCode: 'CN'))
+        .then((bytes) {
+          expect(_pdfPageCount(bytes), 1);
+          expect(_pdfHas(bytes, '速算训练'), isTrue);
+          return sheet(
+            const WorksheetLocale(languageCode: 'en', countryCode: 'US'),
+          );
+        })
+        .then((bytes) {
+          expect(_pdfPageCount(bytes), 1);
+          expect(_pdfHas(bytes, 'Speed Practice'), isTrue);
+        });
+  });
+
+  test('forty problems fill one page and sixty stay on one page', () async {
+    Future<int> pages(int count) async {
+      final bytes = await buildPracticePdf(
+        title: '速算训练',
+        prompts: [for (var i = 0; i < count; i++) '${i + 1} + 1'],
+        locale: const WorksheetLocale(languageCode: 'zh', countryCode: 'CN'),
+        issuedOn: DateTime(2026, 12, 1),
+        regular: ByteData.sublistView(_pdfRegular),
+        bold: ByteData.sublistView(_pdfBold),
+        cjk: ByteData.sublistView(_pdfCjk),
+      );
+      return _pdfPageCount(bytes);
+    }
+
+    expect(await pages(40), 1);
+    expect(await pages(60), 1);
+    expect(await pages(61), 2);
+    expect(await pages(120), 2);
   });
 
   test('Gemini grade JSON keeps unknown answers out of true and false', () {
@@ -2940,4 +3194,39 @@ void main() {
     expect(quiet.lastAccuracy, 100);
     expect(reportWindow(today: '2026-11-25', month: true).days, hasLength(30));
   });
+}
+
+final _pdfRegular = File(
+  'assets/fonts/SourceSans3-Regular.ttf',
+).readAsBytesSync();
+final _pdfBold = File(
+  'assets/fonts/SourceSans3-Semibold.ttf',
+).readAsBytesSync();
+final _pdfCjk = File('assets/fonts/NotoSansSC-Regular.ttf').readAsBytesSync();
+
+int _pdfPageCount(List<int> bytes) {
+  final text = latin1.decode(bytes, allowInvalid: true);
+  return RegExp(r'/Type\s*/Page(?!s)').allMatches(text).length;
+}
+
+bool _pdfHas(List<int> bytes, String text) {
+  if (latin1.decode(bytes, allowInvalid: true).contains(text)) return true;
+  final units = text.codeUnits;
+  final encoded = <int>[];
+  for (final unit in units) {
+    encoded
+      ..add((unit >> 8) & 0xff)
+      ..add(unit & 0xff);
+  }
+  for (var i = 0; i + encoded.length <= bytes.length; i++) {
+    var same = true;
+    for (var j = 0; j < encoded.length; j++) {
+      if (bytes[i + j] != encoded[j]) {
+        same = false;
+        break;
+      }
+    }
+    if (same) return true;
+  }
+  return false;
 }

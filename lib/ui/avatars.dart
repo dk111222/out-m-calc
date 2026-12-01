@@ -39,21 +39,44 @@ class ChildGradeChip extends StatelessWidget {
 }
 
 /// Compact identity row: portrait, name, and grade, vertically centered.
+/// [streakLabel] sits on the right, used by the folded home card.
 class ChildIdentityBar extends StatelessWidget {
   const ChildIdentityBar({
     super.key,
     required this.avatarId,
     required this.name,
     required this.gradeLabel,
+    this.streakLabel,
   });
 
   final String avatarId;
   final String name;
   final String gradeLabel;
+  final String? streakLabel;
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final nameStyle = Theme.of(context).textTheme.titleMedium;
+    final streak = streakLabel;
+    final showStreak = streak != null && streak.isNotEmpty;
+    final identity = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: nameStyle,
+          ),
+        ),
+        if (gradeLabel.isNotEmpty) ...[
+          const SizedBox(width: AppSpace.s8),
+          ChildGradeChip(label: gradeLabel),
+        ],
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Row(
@@ -61,17 +84,22 @@ class ChildIdentityBar extends StatelessWidget {
         children: [
           ChildAvatar(id: avatarId, size: 40),
           const SizedBox(width: AppSpace.s12),
-          Flexible(
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: nameStyle,
-            ),
-          ),
-          if (gradeLabel.isNotEmpty) ...[
+          if (showStreak) Expanded(child: identity) else identity,
+          if (showStreak) ...[
             const SizedBox(width: AppSpace.s8),
-            ChildGradeChip(label: gradeLabel),
+            Icon(
+              Icons.local_fire_department_rounded,
+              size: 16,
+              color: colors.warning,
+            ),
+            const SizedBox(width: 2),
+            Text(
+              streak,
+              maxLines: 1,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: colors.text,
+              ),
+            ),
           ],
         ],
       ),

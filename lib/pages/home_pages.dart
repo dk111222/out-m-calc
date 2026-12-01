@@ -686,11 +686,11 @@ class ChildHomePage extends ConsumerWidget {
             ),
             const SizedBox(height: AppSpace.s16),
             SpeedHomeCard(
+              key: ValueKey(learner.id),
               level: learner.grade,
-              initial: speedForLevel(
-                speedDefault(learner.grade),
-                learner.grade,
-              ),
+              initial: app.speedConfigFor(learner),
+              onChanged: (config) =>
+                  ref.read(appProvider).rememberSpeedConfig(learner.id, config),
               onStart: (config) => _openSpeed(context, ref, config),
             ),
             const SizedBox(height: AppSpace.s16),
@@ -816,6 +816,7 @@ class _LearnerHomeCard extends StatelessWidget {
                 avatarId: avatarId,
                 name: name,
                 gradeLabel: gradeLabel,
+                streakLabel: streakLabel,
               )
             : Padding(
                 padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
@@ -1292,11 +1293,13 @@ class SpeedHomeCard extends StatefulWidget {
     required this.level,
     required this.initial,
     required this.onStart,
+    this.onChanged,
   });
 
   final String level;
   final SpeedConfig initial;
   final Future<void> Function(SpeedConfig config) onStart;
+  final Future<void> Function(SpeedConfig config)? onChanged;
 
   @override
   State<SpeedHomeCard> createState() => _SpeedHomeCardState();
@@ -1314,7 +1317,18 @@ class _SpeedHomeCardState extends State<SpeedHomeCard> {
   @override
   void didUpdateWidget(covariant SpeedHomeCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.level != widget.level) _config = widget.initial;
+    if (oldWidget.level != widget.level ||
+        !_sameSpeed(_config, widget.initial)) {
+      _config = widget.initial;
+    }
+  }
+
+  bool _sameSpeed(SpeedConfig a, SpeedConfig b) {
+    return a.operation == b.operation &&
+        a.digitMin == b.digitMin &&
+        a.digitMax == b.digitMax &&
+        a.limitMode == b.limitMode &&
+        a.limitValue == b.limitValue;
   }
 
   @override
@@ -1342,9 +1356,9 @@ class _SpeedHomeCardState extends State<SpeedHomeCard> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
               AppSpace.s24,
-              AppSpace.s24,
+              AppSpace.s16,
               AppSpace.s12,
-              AppSpace.s24,
+              AppSpace.s16,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1373,16 +1387,17 @@ class _SpeedHomeCardState extends State<SpeedHomeCard> {
                         );
                         if (next != null && mounted) {
                           setState(() => _config = next);
+                          await widget.onChanged?.call(next);
                         }
                       },
                       icon: const Icon(Icons.settings_rounded),
                     ),
                   ],
                 ),
-                const SizedBox(height: AppSpace.s16),
+                const SizedBox(height: AppSpace.s12),
                 Text(summary, style: theme.textTheme.bodyMedium),
                 if (shown.isNotEmpty) ...[
-                  const SizedBox(height: AppSpace.s24),
+                  const SizedBox(height: AppSpace.s16),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [

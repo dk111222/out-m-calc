@@ -48,6 +48,26 @@ SpeedConfig speedForLevel(SpeedConfig config, String grade) {
   return config.copyWith(operation: 'mixed');
 }
 
+/// Problem counts the speed setup can keep. The default is still 20.
+const speedCountSteps = [10, 20, 30, 40, 60];
+
+/// Last speed setup for this grade. A missing or retired count falls back to 20.
+SpeedConfig speedSetupFor(SpeedConfig? saved, String grade) {
+  final base = speedForLevel(saved ?? speedDefault(grade), grade);
+  final count = speedCountSteps.contains(base.limitValue)
+      ? base.limitValue
+      : 20;
+  final minDigit = base.digitMin.clamp(1, 4);
+  final maxDigit = max(minDigit, base.digitMax.clamp(1, 4));
+  return SpeedConfig(
+    operation: base.operation,
+    digitMin: minDigit,
+    digitMax: maxDigit,
+    limitMode: 'count',
+    limitValue: count,
+  );
+}
+
 List<String> operationsFor(String grade) {
   switch (canonicalGrade(grade)) {
     case '3':

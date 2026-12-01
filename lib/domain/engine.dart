@@ -2146,6 +2146,58 @@ int _rollDigits(
   return start + rng.nextInt(end - start + 1);
 }
 
+/// True when the round should follow the digit steppers instead of the
+/// grade's built-in range. Defaults stay on that range: grade 1 is still
+/// within 20, grade 2 still within 100.
+bool _usesCustomDigits(SpeedConfig config, String grade) {
+  final base = speedDefault(grade);
+  final lo = min(config.digitMin, config.digitMax);
+  final hi = max(config.digitMin, config.digitMax);
+  return lo != base.digitMin || hi != base.digitMax;
+}
+
+int _rollDigitSpan(Random rng, SpeedConfig config, {int minValue = 0}) {
+  final lo = min(config.digitMin, config.digitMax).clamp(1, 4).toInt();
+  final hi = max(config.digitMin, config.digitMax).clamp(1, 4).toInt();
+  final digits = lo + (hi == lo ? 0 : rng.nextInt(hi - lo + 1));
+  final floor = digits <= 1
+      ? minValue
+      : max(minValue, pow(10, digits - 1).toInt());
+  return _rollDigits(rng, digits, minValue: floor);
+}
+
+Problem _speedAddFromDigits(SpeedConfig config, Random rng) {
+  return speedAdd(_rollDigitSpan(rng, config), _rollDigitSpan(rng, config));
+}
+
+Problem _speedSubFromDigits(SpeedConfig config, Random rng) {
+  final a = _rollDigitSpan(rng, config);
+  final b = _rollDigitSpan(rng, config);
+  return speedSub(max(a, b), min(a, b));
+}
+
+Problem _speedMulFromDigits(SpeedConfig config, Random rng) {
+  return speedMul(_rollDigitSpan(rng, config), _rollDigitSpan(rng, config));
+}
+
+Problem _speedDivFromDigits(SpeedConfig config, Random rng) {
+  final lo = min(config.digitMin, config.digitMax).clamp(1, 4).toInt();
+  final hi = max(config.digitMin, config.digitMax).clamp(1, 4).toInt();
+  final digits = lo + (hi == lo ? 0 : rng.nextInt(hi - lo + 1));
+  final divisor = _rollDigits(
+    rng,
+    digits,
+    minValue: digits <= 1 ? 1 : pow(10, digits - 1).toInt(),
+  );
+  final maxProduct = pow(10, hi).toInt() - 1;
+  final minProduct = lo <= 1 ? divisor : pow(10, lo - 1).toInt();
+  var maxQuotient = max(1, maxProduct ~/ divisor);
+  var minQuotient = max(1, (minProduct + divisor - 1) ~/ divisor);
+  if (minQuotient > maxQuotient) minQuotient = maxQuotient;
+  final quotient = minQuotient + rng.nextInt(maxQuotient - minQuotient + 1);
+  return speedDiv(divisor * quotient, divisor);
+}
+
 Problem nextSpeedProblem(SpeedConfig config, String grade, Random rng) {
   final operation = pickSpeedOperation(config.operation, grade, rng);
   switch (operation) {
@@ -2234,6 +2286,9 @@ Problem _speedFraction(Random rng) {
 }
 
 Problem _speedAdd(SpeedConfig config, String grade, Random rng) {
+  if (_usesCustomDigits(config, grade)) {
+    return _speedAddFromDigits(config, rng);
+  }
   switch (canonicalGrade(grade)) {
     case 'K':
       final a = rng.nextInt(11);
@@ -2259,6 +2314,9 @@ Problem _speedAdd(SpeedConfig config, String grade, Random rng) {
 }
 
 Problem _speedSub(SpeedConfig config, String grade, Random rng) {
+  if (_usesCustomDigits(config, grade)) {
+    return _speedSubFromDigits(config, rng);
+  }
   switch (canonicalGrade(grade)) {
     case 'K':
       final a = rng.nextInt(11);
@@ -2281,6 +2339,9 @@ Problem _speedSub(SpeedConfig config, String grade, Random rng) {
 }
 
 Problem _speedMul(SpeedConfig config, String grade, Random rng) {
+  if (_usesCustomDigits(config, grade)) {
+    return _speedMulFromDigits(config, rng);
+  }
   if (canonicalGrade(grade) == '4' || config.digitMax >= 2) {
     final a = 10 + rng.nextInt(90);
     final b = 2 + rng.nextInt(8);
@@ -2292,6 +2353,9 @@ Problem _speedMul(SpeedConfig config, String grade, Random rng) {
 }
 
 Problem _speedDiv(SpeedConfig config, String grade, Random rng) {
+  if (_usesCustomDigits(config, grade)) {
+    return _speedDivFromDigits(config, rng);
+  }
   if (canonicalGrade(grade) == '4' || config.digitMax >= 2) {
     final divisor = 2 + rng.nextInt(8);
     final quotient = 2 + rng.nextInt(10);
@@ -2316,6 +2380,17 @@ String speedPracticeDetail(
 }) {
   final zh = language != 'en';
   final id = canonicalGrade(grade);
+  final digits = _customDigitPhrase(config, grade, zh);
+  if (digits != null &&
+      const {
+        'mixed',
+        'addition',
+        'subtraction',
+        'multiplication',
+        'division',
+      }.contains(config.operation)) {
+    return _customDigitDetail(config, id, digits, zh);
+  }
   switch (config.operation) {
     case 'mixed':
       return switch (id) {
@@ -2372,6 +2447,33 @@ List<String> speedExamplePrompts(SpeedConfig config, String grade) {
     if (!prompts.contains(prompt)) prompts.add(prompt);
   }
   return prompts;
+}
+
+String? _customDigitPhrase(SpeedConfig config, String grade, bool zh) {
+  if (!_usesCustomDigits(config, grade)) return null;
+  final lo = min(config.digitMin, config.digitMax).clamp(1, 4).toInt();
+  final hi = max(config.digitMin, config.digitMax).clamp(1, 4).toInt();
+  if (lo == hi) return zh ? '$lo 位数' : '$lo digits';
+  return zh ? '$lo 到 $hi 位' : '$lo to $hi digits';
+}
+
+String _customDigitDetail(
+  SpeedConfig config,
+  String grade,
+  String phrase,
+  bool zh,
+) {
+  final operation = switch (config.operation) {
+    'addition' => zh ? '加法' : 'Addition',
+    'subtraction' => zh ? '减法' : 'Subtraction',
+    'multiplication' => zh ? '乘法' : 'Multiplication',
+    'division' => zh ? '除法' : 'Division',
+    _ => switch (grade) {
+      '3' || '4' => zh ? '加减乘除' : 'The four operations',
+      _ => zh ? '加法和减法' : 'Addition and subtraction',
+    },
+  };
+  return zh ? '$phrase的$operation' : '$operation with $phrase';
 }
 
 String _speedBound(SpeedConfig config, bool zh, {required bool both}) {
