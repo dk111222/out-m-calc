@@ -202,7 +202,7 @@ ThemeData buildTheme(Brightness brightness) {
           border: const Color(0xFFF0E0D0),
           borderInput: const Color(0xFFC9B5A2),
           text: ink,
-          textMuted: const Color(0xFF8A7566),
+          textMuted: const Color(0xFF6E5A4A),
           accent: const Color(0xFF7ED9C6),
           accentInk: const Color(0xFF2F8F7C),
           onAccent: const Color(0xFF3E4A44),
@@ -265,7 +265,7 @@ ThemeData buildTheme(Brightness brightness) {
     extensions: [colors],
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: colors.surface,
-      indicatorColor: colors.accent,
+      indicatorColor: colors.peach,
       height: 72,
       elevation: 0,
       labelTextStyle: WidgetStateProperty.resolveWith((states) {
@@ -274,13 +274,13 @@ ThemeData buildTheme(Brightness brightness) {
           12,
           16,
           FontWeight.w600,
-          selected ? colors.accentInk : colors.textMuted,
+          selected ? colors.text : colors.textMuted,
         );
       }),
       iconTheme: WidgetStateProperty.resolveWith((states) {
         final selected = states.contains(WidgetState.selected);
         return IconThemeData(
-          color: selected ? colors.accentInk : colors.textMuted,
+          color: selected ? colors.text : colors.textMuted,
           size: 26,
         );
       }),

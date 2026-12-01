@@ -137,6 +137,39 @@ class HiveAppStore implements AppStore {
   }
 
   @override
+  Future<void> clearLearningRecords() async {
+    _adult();
+    await ensureFull();
+    await _attempts.clear();
+    await _wrongs.clear();
+    await _speeds.clear();
+    await _mastery.clear();
+    await _assignments.clear();
+    await _snapshots.clear();
+    await _certificates.clear();
+    await _training.clear();
+    final notes = [
+      for (final key in _settings.keys)
+        if (key is String && key.startsWith('report-note:')) key,
+    ];
+    if (notes.isNotEmpty) await _settings.deleteAll(notes);
+    final now = DateTime.now().toUtc();
+    for (final key in _learners.keys.toList()) {
+      final raw = _learners.get(key);
+      if (raw == null) continue;
+      final learner = _learnerFromMap(raw).copyWith(
+        streakCount: 0,
+        clearLastDate: true,
+        clearSkip: true,
+        seenLessons: const {},
+        clearNotice: true,
+        updatedAt: now,
+      );
+      await _learners.put(key, _learnerToMap(learner));
+    }
+  }
+
+  @override
   Future<List<Learner>> readLearners() async {
     final all = _learners.values.map(_learnerFromMap).toList()
       ..sort((a, b) => a.createdAt.compareTo(b.createdAt));

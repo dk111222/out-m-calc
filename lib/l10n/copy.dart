@@ -122,7 +122,6 @@ class Copy {
   String periodQuiet(bool month) => month
       ? pick('这个月没有练习', 'No practice this month')
       : pick('这周没有练习', 'No practice this week');
-  String get trainingItemDetail => pick('本次练习详情', 'This practice');
   String get close => pick('关闭', 'Close');
   String trainingSummary({
     required bool today,
@@ -287,6 +286,12 @@ class Copy {
   );
   String get practiceSettings => pick('练习设置', 'Practice settings');
   String get privacyPolicy => pick('隐私政策', 'Privacy policy');
+  String get userAgreement => pick('用户协议', 'User agreement');
+  String get clearData => pick('清除数据', 'Clear data');
+  String get clearDataBody => pick(
+    '这会删除本机上所有孩子的学习记录和错题。孩子和账号会保留。',
+    'This deletes every child\'s practice and mistakes on this device. The children and the account stay.',
+  );
   String get privacyAgreement => pick('隐私协议', 'Privacy agreement');
   String get deleteAll =>
       pick('删除这台设备上的全部数据', 'Delete all data on this device');

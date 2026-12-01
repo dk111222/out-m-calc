@@ -6,8 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stepmath/app/providers.dart';
 import 'package:stepmath/app/session.dart';
 import 'package:stepmath/pages/error_collection_page.dart';
+import 'package:stepmath/l10n/copy.dart';
+import 'package:stepmath/pages/training_record_page.dart';
 import 'package:stepmath/pages/home_pages.dart';
 import 'package:stepmath/pages/learn_pages.dart';
 import 'package:stepmath/pages/sign_in_page.dart';
@@ -1403,6 +1406,216 @@ void main() {
     await directory.delete(recursive: true);
   });
 
+  test(
+    'clearing learning records keeps the children and the account',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('stepmath-clear');
+      final store = HiveAppStore();
+      await store.init(path: directory.path);
+      final now = DateTime.now().toUtc();
+      final learner = Learner(
+        id: 'child-a',
+        displayName: 'Ava',
+        grade: '1',
+        isGuest: false,
+        streakCount: 4,
+        lastPracticeDate: '2026-11-19',
+        streakSkipWeek: '2026-W47',
+        streakSkipUsed: true,
+        favorites: const ['g1-make-10'],
+        seenLessons: const {'g1-make-10': '1'},
+        streakNotice: 'kept',
+        createdAt: now,
+        updatedAt: now,
+      );
+      await store.saveLearner(learner);
+      await store.putAttempt(
+        Attempt(
+          id: 'attempt-1',
+          learnerId: 'child-a',
+          trickId: 'g1-make-10',
+          prompt: '8 + 7',
+          userAnswer: '14',
+          correctAnswer: '15',
+          correct: false,
+          failedStep: null,
+          mode: 'final',
+          createdAt: now,
+        ),
+      );
+      await store.putWrong(
+        WrongItem(
+          id: 'wrong-1',
+          learnerId: 'child-a',
+          attemptId: 'attempt-1',
+          trickId: 'g1-make-10',
+          prompt: '8 + 7',
+          userAnswer: '14',
+          correctAnswer: '15',
+          failedStep: null,
+          stepsJson: '[]',
+          reviewedOk: false,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      final settings = (await store.readSettings()).copyWith(
+        signedIn: true,
+        accountName: 'Parent',
+      );
+      await store.saveSettings(settings);
+      await store.clearLearningRecords();
+      final kept = await store.readLearners();
+      expect(kept, hasLength(1));
+      expect(kept.single.displayName, 'Ava');
+      expect(kept.single.grade, '1');
+      expect(kept.single.streakCount, 0);
+      expect(kept.single.lastPracticeDate, isNull);
+      expect(kept.single.streakSkipWeek, isNull);
+      expect(kept.single.streakSkipUsed, isFalse);
+      expect(kept.single.seenLessons, isEmpty);
+      expect(kept.single.streakNotice, isNull);
+      expect(kept.single.favorites, ['g1-make-10']);
+      expect(await store.attempts('child-a'), isEmpty);
+      expect(await store.wrongs('child-a'), isEmpty);
+      final saved = await store.readSettings();
+      expect(saved.signedIn, isTrue);
+      expect(saved.accountName, 'Parent');
+      await store.close();
+      await directory.delete(recursive: true);
+    },
+  );
+
+  testWidgets('clear data confirm keeps both actions on one row', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => showConfirm(
+                context,
+                title: '清除数据',
+                body: '这会删除本机上所有孩子的学习记录和错题。孩子和账号会保留。',
+                confirm: '清除数据',
+                cancel: '取消',
+                destructive: true,
+                compact: true,
+              ),
+              child: const Text('open-clear'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open-clear'));
+    await tester.pumpAndSettle();
+    final cancel = tester.getRect(find.widgetWithText(FilledButton, '取消'));
+    final clear = tester.getRect(find.widgetWithText(FilledButton, '清除数据'));
+    expect(cancel.top, closeTo(clear.top, 1));
+    expect(clear.left, greaterThan(cancel.right));
+    expect((cancel.width - clear.width).abs(), lessThan(2));
+    expect(cancel.height, greaterThanOrEqualTo(48));
+    expect(clear.height, greaterThanOrEqualTo(48));
+    expect(find.text('这会删除本机上所有孩子的学习记录和错题。孩子和账号会保留。'), findsOneWidget);
+  });
+
+  testWidgets('the home card shows the learner name and one-line actions', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final directory = await tester.runAsync(
+      () => Directory.systemTemp.createTemp('stepmath-home'),
+    );
+    final store = HiveAppStore();
+    addTearDown(() async {
+      await tester.runAsync(() async {
+        await store.close();
+        if (directory != null && directory.existsSync()) {
+          directory.deleteSync(recursive: true);
+        }
+      });
+    });
+    final app = await tester.runAsync(() async {
+      await store.init(path: directory!.path);
+      final catalog = Catalog.parse(
+        await File('assets/tricks/catalog.json').readAsString(),
+      );
+      final app = AppController(store: store, catalog: catalog);
+      await app.boot();
+      expect(await app.signInAsGuest(), isNull);
+      expect(await app.createLearner(name: '小米', grade: '1'), isNull);
+      return app;
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appProvider.overrideWith((ref) => app!)],
+        child: MaterialApp(
+          theme: buildTheme(Brightness.light),
+          home: const ChildHomePage(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final name = tester.getRect(find.text('小米'));
+    final grade = tester.getRect(find.text('一年级'));
+    final streak = tester.getRect(find.text('0天'));
+    final avatar = tester.getRect(find.byType(ChildAvatar).first);
+    final nameStyle = tester.widget<Text>(find.text('小米')).style;
+    final gradeStyle = tester.widget<Text>(find.text('一年级')).style;
+    final streakStyle = tester.widget<Text>(find.text('0天')).style;
+    expect(name.width, greaterThan(20));
+    expect(name.left, greaterThan(avatar.right - 1));
+    expect(name.bottom, lessThanOrEqualTo(grade.top + 1));
+    expect(gradeStyle?.fontSize, lessThan(nameStyle?.fontSize ?? 20));
+    expect(streakStyle?.fontSize, gradeStyle?.fontSize);
+    expect(streak.left, greaterThan(name.right));
+    expect((streak.bottom - grade.bottom).abs(), lessThan(2));
+    final streakBox = tester.widget<DecoratedBox>(
+      find
+          .ancestor(of: find.text('0天'), matching: find.byType(DecoratedBox))
+          .first,
+    );
+    expect(
+      (streakBox.decoration as BoxDecoration).color,
+      isNot(const Color(0xFFFFF4CC)),
+    );
+    final records = tester.getRect(find.text('Records'));
+    final mistakes = tester.getRect(find.text('Mistakes'));
+    final check = tester.getRect(find.text('Check work'));
+    expect(records.top, greaterThan(avatar.bottom));
+    expect((records.top - mistakes.top).abs(), lessThan(2));
+    expect((mistakes.top - check.top).abs(), lessThan(2));
+    expect(records.height, lessThan(22));
+    expect(mistakes.height, lessThan(22));
+    expect(check.height, lessThan(22));
+    expect(tester.widget<Text>(find.text('Records')).maxLines, 1);
+    expect(tester.widget<Text>(find.text('Mistakes')).maxLines, 1);
+    expect(tester.widget<Text>(find.text('Check work')).maxLines, 1);
+    expect(check.right - records.left, greaterThan(280));
+    final recordsTap = tester.getSize(
+      find
+          .ancestor(of: find.text('Records'), matching: find.byType(InkWell))
+          .first,
+    );
+    expect(recordsTap.height, greaterThanOrEqualTo(48));
+    await tester.drag(
+      find.byType(SingleChildScrollView),
+      const Offset(0, -400),
+    );
+    await tester.pumpAndSettle();
+    final foldedName = tester.getRect(find.text('小米'));
+    final foldedGrade = tester.getRect(find.text('一年级'));
+    expect(foldedGrade.left, greaterThan(foldedName.right - 1));
+    expect((foldedGrade.center.dy - foldedName.center.dy).abs(), lessThan(8));
+  });
+
   testWidgets('sign-in offers Google, Apple, and guest', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -1920,7 +2133,7 @@ void main() {
     expect(find.text('一年级'), findsOneWidget);
     final nameStyle = tester.widget<Text>(find.text('小米')).style;
     final gradeStyle = tester.widget<Text>(find.text('一年级')).style;
-    expect(gradeStyle?.fontSize, (nameStyle?.fontSize ?? 20) / 2);
+    expect(gradeStyle?.fontSize, 12);
     final gradeBox = tester.widget<DecoratedBox>(
       find
           .ancestor(of: find.text('一年级'), matching: find.byType(DecoratedBox))
@@ -1929,10 +2142,14 @@ void main() {
     final gradeDecoration = gradeBox.decoration as BoxDecoration;
     expect(gradeDecoration.color, const Color(0xFFFFE6D2));
     expect(gradeDecoration.borderRadius, BorderRadius.circular(AppSpace.rPill));
-    expect(find.text('Corrected / Total'), findsOneWidget);
-    expect(find.text('4/20'), findsOneWidget);
+    expect(find.text('已修正/总错题'), findsOneWidget);
+    expect(find.text('4 / 20'), findsOneWidget);
     expect(find.text('20%'), findsOneWidget);
-    expect(find.text('Accuracy Rate'), findsOneWidget);
+    expect(find.text('修复正确率'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.text('4 / 20')).style?.color,
+      const Color(0xFF3E9B78),
+    );
     expect(
       tester.getCenter(find.byType(ChildAvatar)).dx,
       lessThan(tester.getCenter(find.text('小米')).dx),
@@ -1948,35 +2165,32 @@ void main() {
       lessThan(tester.getCenter(find.text('一年级')).dx),
     );
     expect(
-      tester.getTopLeft(find.text('Corrected / Total')).dy,
+      tester.getTopLeft(find.text('已修正/总错题')).dy,
       greaterThan(tester.getBottomLeft(find.text('小米')).dy),
     );
-    final numberSize = tester.widget<Text>(find.text('4/20')).style?.fontSize;
-    final labelSize = tester
-        .widget<Text>(find.text('Corrected / Total'))
-        .style
-        ?.fontSize;
-    expect(numberSize, labelSize);
-    expect(numberSize, lessThan(nameStyle?.fontSize ?? 20));
+    final numberSize = tester.widget<Text>(find.text('4 / 20')).style?.fontSize;
+    final labelSize = tester.widget<Text>(find.text('已修正/总错题')).style?.fontSize;
+    expect(numberSize, greaterThan(labelSize ?? 0));
+    expect(numberSize, greaterThan(nameStyle?.fontSize ?? 20));
     expect(
-      (tester.getCenter(find.text('Corrected / Total')).dy -
-              tester.getCenter(find.text('4/20')).dy)
-          .abs(),
-      lessThan(1),
+      tester.getTopLeft(find.text('4 / 20')).dy,
+      greaterThan(tester.getBottomLeft(find.text('已修正/总错题')).dy),
     );
     expect(
-      (tester.getCenter(find.text('Accuracy Rate')).dy -
-              tester.getCenter(find.text('20%')).dy)
-          .abs(),
-      lessThan(1),
+      tester.getCenter(find.text('4 / 20')).dx,
+      lessThan(tester.getCenter(find.text('修复正确率')).dx),
     );
     expect(
-      tester.getCenter(find.text('4/20')).dx,
-      lessThan(tester.getCenter(find.text('Accuracy Rate')).dx),
+      tester.getTopLeft(find.text('已修正/总错题')).dx,
+      lessThan(tester.getCenter(find.byType(ErrorOverviewCard)).dx),
+    );
+    expect(
+      tester.getTopRight(find.text('20%')).dx,
+      greaterThan(tester.getCenter(find.byType(ErrorOverviewCard)).dx),
     );
     final portrait = tester.getSize(find.byType(Image));
-    expect(portrait.width, 40);
-    expect(portrait.height, 40);
+    expect(portrait.width, 56);
+    expect(portrait.height, 56);
   });
 
   testWidgets('a mistake card stays open while the list scrolls', (
@@ -2003,7 +2217,7 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Corrected / Total'), findsOneWidget);
+    expect(find.text('已修正/总错题'), findsOneWidget);
     expect(find.text('小米'), findsOneWidget);
     expect(find.text('一年级'), findsOneWidget);
     await tester.drag(
@@ -2014,8 +2228,8 @@ void main() {
     expect(find.text('小米'), findsOneWidget);
     expect(find.text('一年级'), findsOneWidget);
     expect(find.byType(ChildAvatar), findsOneWidget);
-    expect(find.text('Corrected / Total'), findsOneWidget);
-    expect(find.text('4/20'), findsOneWidget);
+    expect(find.text('已修正/总错题'), findsOneWidget);
+    expect(find.text('4 / 20'), findsOneWidget);
     expect(find.text('20%'), findsOneWidget);
   });
 
@@ -2072,8 +2286,14 @@ void main() {
         ),
       ),
     );
-    expect(find.text('错题原题：'), findsOneWidget);
-    expect(find.text('3 × 2 = 7'), findsOneWidget);
+    expect(find.text('错题原题：'), findsNothing);
+    expect(find.textContaining('错题原题'), findsNothing);
+    expect(find.text('3 × 2'), findsOneWidget);
+    expect(find.text('='), findsOneWidget);
+    expect(find.text('（'), findsOneWidget);
+    expect(find.text('7'), findsOneWidget);
+    expect(find.text('）'), findsOneWidget);
+    expect(find.text('3 × 2=（7）'), findsNothing);
     expect(find.byIcon(Icons.close_rounded), findsOneWidget);
     expect(find.text('待订正'), findsNothing);
     expect(find.text('正确值：'), findsOneWidget);
@@ -2081,12 +2301,28 @@ void main() {
     expect(find.textContaining('来源'), findsNothing);
     expect(find.textContaining('计算技巧'), findsNothing);
     expect(
+      tester.getTopLeft(find.text('=')).dx,
+      greaterThan(tester.getTopRight(find.text('3 × 2')).dx + 4),
+    );
+    expect(
+      tester.getTopLeft(find.text('（')).dx,
+      greaterThan(tester.getTopRight(find.text('=')).dx + 4),
+    );
+    expect(
+      tester.getTopLeft(find.text('7')).dx,
+      greaterThan(tester.getTopRight(find.text('（')).dx + 4),
+    );
+    expect(
+      tester.getTopLeft(find.text('）')).dx,
+      greaterThan(tester.getTopRight(find.text('7')).dx + 4),
+    );
+    expect(
       tester.getTopRight(find.byIcon(Icons.close_rounded)).dx,
-      greaterThan(tester.getTopRight(find.text('错题原题：')).dx),
+      greaterThan(tester.getTopRight(find.text('）')).dx),
     );
     expect(
       tester.getTopLeft(find.text('正确值：')).dy,
-      greaterThan(tester.getTopLeft(find.text('错题原题：')).dy),
+      greaterThan(tester.getTopLeft(find.text('3 × 2')).dy),
     );
 
     await tester.pumpWidget(
@@ -2108,6 +2344,138 @@ void main() {
     expect(find.text('待订正'), findsNothing);
     final mark = tester.widget<Icon>(find.byIcon(Icons.check_rounded));
     expect(mark.color, const Color(0xFF2C6B48));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: const Scaffold(
+          body: ErrorMissCard(
+            question: '10+？=12',
+            wrong: '3',
+            correct: '2',
+            fixed: false,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('10+？'), findsOneWidget);
+    expect(find.text('12'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
+    expect(find.text('10+？=12'), findsNothing);
+    expect(
+      tester.getTopLeft(find.text('=')).dx,
+      greaterThan(tester.getTopRight(find.text('10+？')).dx + 4),
+    );
+    expect(
+      tester.getTopLeft(find.text('12')).dx,
+      greaterThan(tester.getTopRight(find.text('=')).dx + 4),
+    );
+    expect(
+      tester.getTopLeft(find.text('（')).dx,
+      greaterThan(tester.getTopRight(find.text('12')).dx + 4),
+    );
+    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+  });
+
+  test('a practice record card is titled with the calendar date', () {
+    expect(trainingDateTitle('2026-12-01', const Copy('zh')), '12月1日');
+    expect(trainingDateTitle('2026-11-03', const Copy('en')), '11/3');
+  });
+
+  testWidgets('a practice answer shows the filled value and a mark', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: const Scaffold(
+          body: PracticeAnswerRow(
+            item: TrainingQuestion(
+              question: '3 + 2',
+              userAnswer: '5',
+              rightAnswer: '5',
+              isCorrect: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('练习项目'), findsNothing);
+    expect(find.text('3 + 2'), findsOneWidget);
+    expect(find.text('='), findsOneWidget);
+    expect(find.text('（'), findsOneWidget);
+    expect(find.text('5'), findsOneWidget);
+    expect(find.text('）'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('=')).dx,
+      greaterThan(tester.getTopRight(find.text('3 + 2')).dx + 4),
+    );
+    expect(
+      tester.getTopLeft(find.text('（')).dx,
+      greaterThan(tester.getTopRight(find.text('=')).dx + 4),
+    );
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+    expect(find.textContaining('你的答案'), findsNothing);
+    final check = tester.widget<Icon>(find.byIcon(Icons.check_rounded));
+    expect(check.size, 28);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: const Scaffold(
+          body: PracticeAnswerRow(
+            item: TrainingQuestion(
+              question: '4 - 1',
+              userAnswer: '9',
+              rightAnswer: '3',
+              isCorrect: false,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('4 - 1'), findsOneWidget);
+    expect(find.text('9'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('=')).dx,
+      greaterThan(tester.getTopRight(find.text('4 - 1')).dx + 4),
+    );
+    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+    final cross = tester.widget<Icon>(find.byIcon(Icons.close_rounded));
+    expect(cross.size, 28);
+    expect(cross.color, const Color(0xFFE04848));
+    expect(
+      tester.getTopRight(find.byIcon(Icons.close_rounded)).dx,
+      greaterThan(tester.getTopRight(find.text('）')).dx),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: const Scaffold(
+          body: PracticeAnswerRow(
+            item: TrainingQuestion(
+              question: '10+？=12',
+              userAnswer: '2',
+              rightAnswer: '2',
+              isCorrect: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('10+？'), findsOneWidget);
+    expect(find.text('12'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    expect(find.text('10+？=12'), findsNothing);
+    expect(
+      tester.getTopLeft(find.text('=')).dx,
+      greaterThan(tester.getTopRight(find.text('10+？')).dx + 4),
+    );
+    expect(
+      tester.getTopLeft(find.text('12')).dx,
+      greaterThan(tester.getTopRight(find.text('=')).dx + 4),
+    );
   });
 
   testWidgets('a mistake row slides open to correct or delete', (tester) async {
@@ -2591,6 +2959,41 @@ void main() {
     for (final prompt in samples.skip(1)) {
       expect(find.text(prompt), findsNothing);
     }
+  });
+
+  test('a half-finished round keeps one practice log id', () {
+    final speed = SpeedView.start(
+      learnerId: 'child',
+      grade: '1',
+      config: speedDefault('1'),
+      items: const [
+        Problem(trickId: 'speed', prompt: '1 + 1', finalAnswer: '2', steps: []),
+      ],
+      previousBest: 0,
+    );
+    final restored = SpeedView.fromJson(
+      jsonDecode(jsonEncode(speed.toJson())) as Map<String, dynamic>,
+    );
+    expect(restored.logId, speed.logId);
+    expect(restored.copy(answered: 1).logId, speed.logId);
+
+    final practice = PracticeView.start(
+      learnerId: 'child',
+      trickId: 'make-10',
+      items: const [
+        Problem(
+          trickId: 'make-10',
+          prompt: '8 + 7',
+          finalAnswer: '15',
+          steps: [],
+        ),
+      ],
+    );
+    final resumed = PracticeView.fromJson(
+      jsonDecode(jsonEncode(practice.toJson())) as Map<String, dynamic>,
+    );
+    expect(resumed.logId, practice.logId);
+    expect(resumed.copy(index: 1).logId, practice.logId);
   });
 
   test('speed digit settings change the generated problems', () {

@@ -98,7 +98,7 @@ class ChildNavBar extends StatelessWidget {
       backgroundColor: colors.surface,
       elevation: 0,
       shadowColor: Colors.transparent,
-      indicatorColor: colors.accent,
+      indicatorColor: colors.peach,
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       onDestinationSelected: (value) {
         switch (value) {

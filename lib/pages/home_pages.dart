@@ -452,6 +452,7 @@ class _GradeChoice extends StatelessWidget {
                   label,
                   maxLines: 1,
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontSize: 12,
                     color: selected ? colors.onAccent : colors.text,
                     fontWeight: FontWeight.w600,
                   ),
@@ -610,6 +611,9 @@ class _LearnerRow extends ConsumerWidget {
             title: learner.displayName,
             caption:
                 '$guest${t.grade(learner.grade)} · ${t.dayStreak(learner.streakCount)}',
+            captionStyle: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(fontSize: 12),
             onPressed: () async {
               await app.enterChild(learner.id);
               if (context.mounted) context.go('/child');
@@ -667,7 +671,10 @@ class ChildHomePage extends ConsumerWidget {
           avatarId: learner.avatar,
           name: learner.displayName,
           gradeLabel: t.grade(learner.grade),
-          streakLabel: t.dayStreak(learner.streakCount),
+          streakLabel: t.pick(
+            '${learner.streakCount}天',
+            '${learner.streakCount} days',
+          ),
           streakNotice: learner.streakNotice == 'held'
               ? t.skipKept
               : learner.streakNotice == 'reset'
@@ -699,12 +706,13 @@ class ChildHomePage extends ConsumerWidget {
               children: [
                 _SectionLabel(
                   title: t.mathTricks,
-                  color: Color.lerp(colors.butter, colors.warning, 0.18),
-                  mark: true,
+                  color: colors.butter,
+                  icon: Icons.auto_awesome_outlined,
                   onPressed: () => context.go('/tricks'),
                 ),
                 for (final trick in mine)
                   _PracticeRow(
+                    icon: Icons.lightbulb_outline,
                     title: localizeTrick(trick, t).title,
                     caption: trick.example.prompt,
                     onPressed: () => context.go('/tricks/${trick.id}'),
@@ -713,14 +721,17 @@ class ChildHomePage extends ConsumerWidget {
             ),
             const SizedBox(height: AppSpace.s16),
             _TrainingCard(
+              fill: const Color(0xFFE7F3EA),
               children: [
                 _SectionLabel(
                   title: t.facts,
-                  color: colors.accent,
+                  color: const Color(0xFFE7F3EA),
+                  icon: Icons.calculate_outlined,
                   onPressed: () => context.go('/tricks?tab=facts'),
                 ),
                 for (final drill in drills)
                   _PracticeRow(
+                    icon: Icons.calculate_outlined,
                     title: t.factTitle(drill.title),
                     caption: drill.sample,
                     onPressed: () => _startDrill(context, ref, drill),
@@ -800,94 +811,217 @@ class _LearnerHomeCard extends StatelessWidget {
     final colors = AppColors.of(context);
     final theme = Theme.of(context);
     final reduce = MediaQuery.disableAnimationsOf(context);
+    final radius = BorderRadius.circular(AppSpace.rLg);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.surface,
-        borderRadius: BorderRadius.circular(AppSpace.rLg),
+        borderRadius: radius,
         border: Border.all(color: colors.border),
-        boxShadow: colors.cardShadow,
       ),
-      child: AnimatedSize(
-        duration: reduce ? Duration.zero : const Duration(milliseconds: 280),
-        curve: Curves.easeInOut,
-        alignment: Alignment.topCenter,
-        child: collapsed
-            ? ChildIdentityBar(
-                avatarId: avatarId,
-                name: name,
-                gradeLabel: gradeLabel,
-                streakLabel: streakLabel,
-              )
-            : Padding(
-                padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ChildAvatar(id: avatarId, size: childPortraitSize),
-                    const SizedBox(height: AppSpace.s12),
-                    ChildNameGrade(name: name, gradeLabel: gradeLabel),
-                    const SizedBox(height: AppSpace.s8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.local_fire_department_rounded,
-                          size: 18,
-                          color: colors.warning,
-                        ),
-                        const SizedBox(width: 2),
-                        Text(
-                          streakLabel,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colors.text,
-                          ),
-                        ),
-                      ],
+      child: ClipRRect(
+        borderRadius: radius,
+        child: AnimatedSize(
+          duration: reduce ? Duration.zero : const Duration(milliseconds: 280),
+          curve: Curves.easeInOut,
+          alignment: Alignment.topCenter,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  AppSpace.s16,
+                  collapsed ? 10 : AppSpace.s16,
+                  AppSpace.s16,
+                  collapsed ? 10 : AppSpace.s12,
+                ),
+                child: _HomeIdentity(
+                  avatarId: avatarId,
+                  name: name,
+                  gradeLabel: gradeLabel,
+                  streakLabel: streakLabel,
+                  avatarSize: collapsed ? 40 : childPortraitSize,
+                  collapsed: collapsed,
+                ),
+              ),
+              if (!collapsed && streakNotice != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpace.s16,
+                    0,
+                    AppSpace.s16,
+                    AppSpace.s12,
+                  ),
+                  child: Text(
+                    streakNotice!,
+                    textAlign: TextAlign.start,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: _homeFlame,
                     ),
-                    if (streakNotice != null) ...[
-                      const SizedBox(height: AppSpace.s8),
-                      Text(
-                        streakNotice!,
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.warning,
+                  ),
+                ),
+              if (!collapsed) ...[
+                Divider(height: 1, thickness: 1, color: colors.border),
+                SizedBox(
+                  height: AppSpace.header,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: _LearnerHomeAction(
+                          icon: Icons.history_outlined,
+                          label: 'Records',
+                          onPressed: onTraining,
+                        ),
+                      ),
+                      _HomeActionDivider(color: colors.border),
+                      Expanded(
+                        child: _LearnerHomeAction(
+                          icon: Icons.menu_book_outlined,
+                          label: 'Mistakes',
+                          onPressed: onWrongBook,
+                        ),
+                      ),
+                      _HomeActionDivider(color: colors.border),
+                      Expanded(
+                        child: HomeChildPhotoGradeButton(
+                          learnerId: learnerId,
+                          compact: true,
                         ),
                       ),
                     ],
-                    const SizedBox(height: AppSpace.s16),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: colors.sunken,
-                        borderRadius: BorderRadius.circular(AppSpace.rMd),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: _LearnerHomeAction(
-                              icon: Icons.schedule_rounded,
-                              label: 'Records',
-                              onPressed: onTraining,
-                            ),
-                          ),
-                          Expanded(
-                            child: _LearnerHomeAction(
-                              icon: Icons.menu_book_rounded,
-                              label: 'Mistakes',
-                              onPressed: onWrongBook,
-                            ),
-                          ),
-                          Expanded(
-                            child: HomeChildPhotoGradeButton(
-                              learnerId: learnerId,
-                              compact: true,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Burnt sienna. Passes WCAG AA for this text on the cream page.
+const _homeFlame = Color(0xFF8A4B1F);
+
+/// Grade and streak share this size, smaller than the learner name.
+const _homeMetaSize = 12.0;
+
+class _HomeIdentity extends StatelessWidget {
+  const _HomeIdentity({
+    required this.avatarId,
+    required this.name,
+    required this.gradeLabel,
+    required this.streakLabel,
+    required this.avatarSize,
+    required this.collapsed,
+  });
+
+  final String avatarId;
+  final String name;
+  final String gradeLabel;
+  final String streakLabel;
+  final double avatarSize;
+  final bool collapsed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final nameStyle = theme.textTheme.titleMedium;
+    final grade = gradeLabel.isEmpty
+        ? null
+        : ChildGradeChip(label: gradeLabel, fontSize: _homeMetaSize);
+    final nameText = Text(
+      name,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: nameStyle,
+    );
+    final streak = Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: _HomeStreak(label: streakLabel),
+    );
+    final gradeRow = Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [if (grade != null) grade, const Spacer(), streak],
+    );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        ChildAvatar(id: avatarId, size: avatarSize),
+        const SizedBox(width: AppSpace.s12),
+        Expanded(
+          child: collapsed
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Flexible(child: nameText),
+                    if (grade != null) ...[
+                      const SizedBox(width: AppSpace.s8),
+                      grade,
+                    ],
+                    const Spacer(),
+                    streak,
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Align(alignment: Alignment.centerLeft, child: nameText),
+                    const SizedBox(height: AppSpace.s4),
+                    gradeRow,
                   ],
                 ),
-              ),
+        ),
+      ],
+    );
+  }
+}
+
+class _HomeStreak extends StatelessWidget {
+  const _HomeStreak({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        const Icon(
+          Icons.local_fire_department_outlined,
+          size: _homeMetaSize + 2,
+          color: _homeFlame,
+        ),
+        const SizedBox(width: AppSpace.s4),
+        Text(
+          label,
+          maxLines: 1,
+          softWrap: false,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            fontSize: _homeMetaSize,
+            height: 1.2,
+            color: _homeFlame,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _HomeActionDivider extends StatelessWidget {
+  const _HomeActionDivider({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 1,
+      child: Center(
+        child: SizedBox(width: 1, height: 28, child: ColoredBox(color: color)),
       ),
     );
   }
@@ -909,22 +1043,26 @@ class _LearnerHomeAction extends StatelessWidget {
     final colors = AppColors.of(context);
     return InkWell(
       onTap: onPressed,
-      borderRadius: BorderRadius.circular(AppSpace.rMd),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 4),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 16, color: colors.accentInk),
-            const SizedBox(width: 4),
+            Icon(icon, size: 20, color: colors.text),
+            const SizedBox(width: 6),
             Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(
-                  context,
-                ).textTheme.labelSmall?.copyWith(color: colors.text),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontSize: 14,
+                    color: colors.text,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
             ),
           ],
@@ -950,72 +1088,60 @@ class _DailyPracticeCard extends StatelessWidget {
     final t = Copy.of(context);
     final colors = AppColors.of(context);
     final radius = BorderRadius.circular(AppSpace.rLg);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        boxShadow: colors.cardShadow,
-      ),
-      child: Material(
-        color: colors.peach,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(borderRadius: radius),
-        child: InkWell(
-          onTap: onPressed,
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpace.s16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.cloud_rounded,
-                      size: 20,
-                      color: colors.warning.withValues(alpha: 0.7),
+    return Material(
+      color: colors.peach,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: radius),
+      child: InkWell(
+        onTap: onPressed,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.s16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.calendar_today_outlined,
+                    size: 20,
+                    color: colors.text,
+                  ),
+                  const SizedBox(width: AppSpace.s8),
+                  Expanded(
+                    child: Text(
+                      t.dailyPractice,
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
-                    const SizedBox(width: AppSpace.s8),
-                    Expanded(
-                      child: Text(
-                        t.dailyPractice,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
+                  ),
+                  _DailyStars(stars: stars),
+                ],
+              ),
+              const SizedBox(height: AppSpace.s12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _DailyFigure(
+                      icon: Icons.tag_outlined,
+                      value: '${tally.answered}',
                     ),
-                    _DailyStars(stars: stars),
-                  ],
-                ),
-                const SizedBox(height: AppSpace.s12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _DailyFigure(
-                        icon: Icons.tag_rounded,
-                        value: '${tally.answered}',
-                        label: t.problemCount,
-                        valueColor: colors.accentInk,
-                      ),
+                  ),
+                  const _DailyDash(),
+                  Expanded(
+                    child: _DailyFigure(
+                      icon: Icons.check_outlined,
+                      value: tally.accuracyLabel,
                     ),
-                    const _DailyDash(),
-                    Expanded(
-                      child: _DailyFigure(
-                        icon: Icons.check_rounded,
-                        value: tally.accuracyLabel,
-                        label: t.accuracy,
-                        valueColor: colors.success,
-                      ),
+                  ),
+                  const _DailyDash(),
+                  Expanded(
+                    child: _DailyFigure(
+                      icon: Icons.schedule_outlined,
+                      value: clockLabel(tally.durationMs),
                     ),
-                    const _DailyDash(),
-                    Expanded(
-                      child: _DailyFigure(
-                        icon: Icons.schedule_rounded,
-                        value: clockLabel(tally.durationMs),
-                        label: t.practiceTime,
-                        valueColor: colors.warning,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ),
@@ -1030,7 +1156,6 @@ class _DailyStars extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
     final earned = stars.clamp(0, 3);
     return Semantics(
       container: true,
@@ -1040,11 +1165,9 @@ class _DailyStars extends StatelessWidget {
         children: [
           for (var i = 0; i < 3; i++)
             Icon(
-              i < earned ? Icons.star_rounded : Icons.star_rounded,
+              i < earned ? Icons.star_rounded : Icons.star_outline_rounded,
               size: 28,
-              color: i < earned
-                  ? colors.warning
-                  : colors.warning.withValues(alpha: 0.28),
+              color: _homeFlame,
             ),
         ],
       ),
@@ -1096,17 +1219,10 @@ class _DailyDashPainter extends CustomPainter {
 }
 
 class _DailyFigure extends StatelessWidget {
-  const _DailyFigure({
-    required this.icon,
-    required this.value,
-    required this.label,
-    required this.valueColor,
-  });
+  const _DailyFigure({required this.icon, required this.value});
 
   final IconData icon;
   final String value;
-  final String label;
-  final Color valueColor;
 
   @override
   Widget build(BuildContext context) {
@@ -1121,18 +1237,10 @@ class _DailyFigure extends StatelessWidget {
           child: Text(
             value,
             style: theme.textTheme.headlineSmall?.copyWith(
-              color: valueColor,
+              color: colors.text,
               fontWeight: FontWeight.w700,
             ),
           ),
-        ),
-        const SizedBox(height: AppSpace.s4),
-        Text(
-          label,
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.bodySmall,
         ),
       ],
     );
@@ -1159,19 +1267,13 @@ class _TrainingCard extends StatelessWidget {
       previous = child;
     }
     final radius = BorderRadius.circular(AppSpace.rLg);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        boxShadow: colors.cardShadow,
-      ),
-      child: Material(
-        color: fill ?? colors.surface,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(borderRadius: radius),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: lines,
-        ),
+    return Material(
+      color: fill ?? colors.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: radius),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: lines,
       ),
     );
   }
@@ -1182,13 +1284,13 @@ class _SectionLabel extends StatelessWidget {
     required this.title,
     required this.onPressed,
     this.color,
-    this.mark = false,
+    this.icon,
   });
 
   final String title;
   final VoidCallback onPressed;
   final Color? color;
-  final bool mark;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -1205,6 +1307,10 @@ class _SectionLabel extends StatelessWidget {
           ),
           child: Row(
             children: [
+              if (icon != null) ...[
+                Icon(icon, size: 20, color: colors.text),
+                const SizedBox(width: AppSpace.s8),
+              ],
               Expanded(
                 child: Text(
                   title,
@@ -1213,12 +1319,6 @@ class _SectionLabel extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
-              if (mark) ...[
-                Icon(Icons.add_rounded, size: 18, color: colors.accentInk),
-                const SizedBox(width: AppSpace.s4),
-                Icon(Icons.remove_rounded, size: 18, color: colors.warning),
-                const SizedBox(width: AppSpace.s8),
-              ],
               Icon(Icons.chevron_right_rounded, color: colors.textMuted),
             ],
           ),
@@ -1234,12 +1334,14 @@ class _PracticeRow extends StatelessWidget {
     required this.onPressed,
     this.caption = '',
     this.trailing,
+    this.icon,
   });
 
   final String title;
   final String caption;
   final VoidCallback? onPressed;
   final Widget? trailing;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -1256,6 +1358,10 @@ class _PracticeRow extends StatelessWidget {
           ),
           child: Row(
             children: [
+              if (icon != null) ...[
+                Icon(icon, size: 22, color: colors.text),
+                const SizedBox(width: AppSpace.s12),
+              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1342,106 +1448,102 @@ class _SpeedHomeCardState extends State<SpeedHomeCard> {
         ? examples.take(3).toList()
         : examples.take(1).toList();
     final radius = BorderRadius.circular(AppSpace.rLg);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        boxShadow: colors.cardShadow,
-      ),
-      child: Material(
-        color: colors.sky,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(borderRadius: radius),
-        child: InkWell(
-          onTap: () => widget.onStart(_config),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpace.s24,
-              AppSpace.s16,
-              AppSpace.s12,
-              AppSpace.s16,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        t.speedDrill,
-                        style: theme.textTheme.titleMedium,
-                      ),
+    return Material(
+      color: colors.sky,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: radius),
+      child: InkWell(
+        onTap: () => widget.onStart(_config),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpace.s16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.timer_outlined, size: 20, color: colors.text),
+                  const SizedBox(width: AppSpace.s8),
+                  Expanded(
+                    child: Text(
+                      t.speedDrill,
+                      style: theme.textTheme.titleMedium,
                     ),
-                    IconButton(
-                      tooltip: t.settings,
-                      style: IconButton.styleFrom(
-                        backgroundColor: colors.surface,
-                        foregroundColor: colors.accentInk,
-                        shape: const CircleBorder(),
-                        fixedSize: const Size(40, 40),
+                  ),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: colors.text,
+                      minimumSize: const Size(
+                        AppSpace.minTarget,
+                        AppSpace.minTarget,
                       ),
-                      onPressed: () async {
-                        final next = await showSpeedSetupDialog(
-                          context,
-                          config: _config,
-                          level: widget.level,
-                        );
-                        if (next != null && mounted) {
-                          setState(() => _config = next);
-                          await widget.onChanged?.call(next);
-                        }
-                      },
-                      icon: const Icon(Icons.settings_rounded),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.s8,
+                      ),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                  ],
-                ),
-                const SizedBox(height: AppSpace.s12),
-                Text(summary, style: theme.textTheme.bodyMedium),
-                if (shown.isNotEmpty) ...[
-                  const SizedBox(height: AppSpace.s16),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Expanded(
-                        child: Row(
-                          children: [
-                            for (var i = 0; i < shown.length; i++) ...[
-                              if (i > 0) const SizedBox(width: AppSpace.s12),
-                              Flexible(
-                                child: Text(
-                                  shown[i],
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  softWrap: false,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: colors.textMuted,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: AppSpace.s12),
-                      Text(
-                        'Start',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colors.accentInk,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(width: AppSpace.s4),
-                      Icon(
-                        Icons.arrow_forward_rounded,
-                        size: 18,
-                        color: colors.accentInk,
-                      ),
-                      const SizedBox(width: AppSpace.s12),
-                    ],
+                    onPressed: () async {
+                      final next = await showSpeedSetupDialog(
+                        context,
+                        config: _config,
+                        level: widget.level,
+                      );
+                      if (next != null && mounted) {
+                        setState(() => _config = next);
+                        await widget.onChanged?.call(next);
+                      }
+                    },
+                    icon: const Icon(Icons.settings_outlined, size: 20),
+                    label: Text(t.settings),
                   ),
                 ],
+              ),
+              const SizedBox(height: AppSpace.s8),
+              Text(summary, style: theme.textTheme.bodyMedium),
+              if (shown.isNotEmpty) ...[
+                const SizedBox(height: AppSpace.s8),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Row(
+                        children: [
+                          for (var i = 0; i < shown.length; i++) ...[
+                            if (i > 0) const SizedBox(width: AppSpace.s12),
+                            Flexible(
+                              child: Text(
+                                shown[i],
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                softWrap: false,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: colors.textMuted,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: AppSpace.s12),
+                    Text(
+                      'Start',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.text,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpace.s4),
+                    Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 18,
+                      color: colors.text,
+                    ),
+                    const SizedBox(width: AppSpace.s12),
+                  ],
+                ),
               ],
-            ),
+            ],
           ),
         ),
       ),

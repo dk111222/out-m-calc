@@ -71,6 +71,7 @@ class PracticeView {
     this.elapsedMs = 0,
     this.answers = const [],
     this.recordType = '',
+    this.logId = '',
   });
 
   final String learnerId;
@@ -100,6 +101,9 @@ class PracticeView {
 
   /// How this round should appear in the practice log: trick, repair, or scan.
   final String recordType;
+
+  /// Stable id for this round's practice-log row, including a partial one.
+  final String logId;
 
   Problem? get current =>
       index >= 0 && index < items.length ? items[index] : null;
@@ -136,6 +140,7 @@ class PracticeView {
       repairWrongId: repairWrongId,
       active: true,
       recordType: recordType,
+      logId: newId(),
     );
   }
 
@@ -165,6 +170,7 @@ class PracticeView {
     List<RoundMiss>? misses,
     int? elapsedMs,
     List<TrainingQuestion>? answers,
+    String? logId,
   }) {
     return PracticeView(
       learnerId: learnerId,
@@ -196,6 +202,7 @@ class PracticeView {
       elapsedMs: elapsedMs ?? this.elapsedMs,
       answers: answers ?? this.answers,
       recordType: recordType,
+      logId: logId ?? this.logId,
     );
   }
 
@@ -225,6 +232,7 @@ class PracticeView {
     'elapsedMs': elapsedMs,
     'answers': answers.map((item) => item.toJson()).toList(),
     'recordType': recordType,
+    'logId': logId,
   };
 
   factory PracticeView.fromJson(Map<String, dynamic> json) {
@@ -258,6 +266,7 @@ class PracticeView {
       elapsedMs: json['elapsedMs'] as int? ?? 0,
       answers: TrainingQuestion.listFrom(json['answers']),
       recordType: json['recordType'] as String? ?? '',
+      logId: _keptLogId(json['logId']),
     );
   }
 }
@@ -536,6 +545,7 @@ class SpeedView {
     this.misses = const [],
     this.answers = const [],
     this.recordType = '',
+    this.logId = '',
   });
 
   final String learnerId;
@@ -565,6 +575,9 @@ class SpeedView {
 
   /// How this round should appear in the practice log: daily, speed, or a fact.
   final String recordType;
+
+  /// Stable id for this round's practice-log row, including a partial one.
+  final String logId;
 
   int get problemsLeft =>
       config.limitMode == 'count' ? max(0, config.limitValue - answered) : 0;
@@ -599,6 +612,7 @@ class SpeedView {
       active: true,
       previousBest: previousBest,
       recordType: recordType,
+      logId: newId(),
     );
   }
 
@@ -621,6 +635,7 @@ class SpeedView {
     bool? previousCorrect,
     List<RoundMiss>? misses,
     List<TrainingQuestion>? answers,
+    String? logId,
   }) {
     return SpeedView(
       learnerId: learnerId,
@@ -645,6 +660,7 @@ class SpeedView {
       misses: misses ?? this.misses,
       answers: answers ?? this.answers,
       recordType: recordType,
+      logId: logId ?? this.logId,
     );
   }
 
@@ -671,6 +687,7 @@ class SpeedView {
     'misses': misses.map((miss) => miss.toJson()).toList(),
     'answers': answers.map((item) => item.toJson()).toList(),
     'recordType': recordType,
+    'logId': logId,
   };
 
   factory SpeedView.fromJson(Map<String, dynamic> json) {
@@ -701,8 +718,14 @@ class SpeedView {
           .toList(),
       answers: TrainingQuestion.listFrom(json['answers']),
       recordType: json['recordType'] as String? ?? '',
+      logId: _keptLogId(json['logId']),
     );
   }
+}
+
+String _keptLogId(Object? stored) {
+  final id = stored as String? ?? '';
+  return id.isEmpty ? newId() : id;
 }
 
 class SpeedEffect {

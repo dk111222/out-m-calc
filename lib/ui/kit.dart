@@ -185,6 +185,7 @@ class TrickCard extends StatelessWidget {
     required this.caption,
     required this.onPressed,
     this.leading,
+    this.captionStyle,
     this.mastered = false,
     this.saved = false,
     this.embedded = false,
@@ -192,6 +193,7 @@ class TrickCard extends StatelessWidget {
 
   final String title;
   final String caption;
+  final TextStyle? captionStyle;
   final VoidCallback? onPressed;
   final Widget? leading;
   final bool mastered;
@@ -240,7 +242,9 @@ class TrickCard extends StatelessWidget {
                           const SizedBox(height: AppSpace.s4),
                           Text(
                             caption,
-                            style: Theme.of(context).textTheme.bodySmall,
+                            style:
+                                captionStyle ??
+                                Theme.of(context).textTheme.bodySmall,
                           ),
                         ],
                         if (mastered) ...[
@@ -1007,6 +1011,55 @@ class _AnswerEntryState extends State<AnswerEntry> {
 }
 
 final _fractionToken = RegExp(r'(\d+)/(\d+)');
+
+/// `3 + 2`  =  （  5  ）. An equation prompt such as `10+？=12` keeps both
+/// sides and still leaves a gap on each side of `=` and of the result.
+class FilledProblemText extends StatelessWidget {
+  const FilledProblemText({
+    super.key,
+    required this.question,
+    required this.result,
+    this.style,
+  });
+
+  final String question;
+  final String result;
+  final TextStyle? style;
+
+  static const _gap = SizedBox(width: 8);
+
+  @override
+  Widget build(BuildContext context) {
+    final prompt = question.trim().replaceAll('＝', '=');
+    final value = result.trim();
+    if (value.isEmpty) return MathText(text: prompt, style: style);
+    final children = <Widget>[];
+    void piece(String raw) {
+      final text = raw.trim();
+      if (text.isEmpty) return;
+      if (children.isNotEmpty) children.add(_gap);
+      children.add(MathText(text: text, style: style));
+    }
+
+    if (prompt.contains('=')) {
+      final at = prompt.indexOf('=');
+      piece(prompt.substring(0, at));
+      piece('=');
+      piece(prompt.substring(at + 1));
+    } else {
+      piece(prompt);
+      piece('=');
+    }
+    piece('（');
+    piece(value);
+    piece('）');
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: children,
+    );
+  }
+}
 
 /// Renders `1/2` as a numerator, a bar, and a denominator.
 class MathText extends StatelessWidget {
@@ -1860,29 +1913,45 @@ Future<bool> showConfirm(
   required String confirm,
   String cancel = 'Cancel',
   bool destructive = false,
+  bool compact = false,
 }) async {
   final result = await showDialog<bool>(
     context: context,
     barrierDismissible: !destructive,
-    builder: (context) => _DialogShell(
-      title: title,
-      body: body,
-      destructive: destructive,
-      barrierLocked: destructive,
-      actions: [
-        AppButton(
-          label: cancel,
-          secondary: true,
-          onPressed: () => Navigator.pop(context, false),
-        ),
-        const SizedBox(height: AppSpace.s8),
-        AppButton(
-          label: confirm,
-          destructive: destructive,
-          onPressed: () => Navigator.pop(context, true),
-        ),
-      ],
-    ),
+    builder: (context) {
+      final cancelButton = AppButton(
+        label: cancel,
+        secondary: true,
+        onPressed: () => Navigator.pop(context, false),
+      );
+      final confirmButton = AppButton(
+        label: confirm,
+        destructive: destructive,
+        onPressed: () => Navigator.pop(context, true),
+      );
+      return _DialogShell(
+        title: title,
+        body: body,
+        destructive: destructive,
+        barrierLocked: destructive,
+        compact: compact,
+        actions: [
+          if (!compact) ...[
+            cancelButton,
+            const SizedBox(height: AppSpace.s8),
+            confirmButton,
+          ],
+          if (compact)
+            Row(
+              children: [
+                Expanded(child: cancelButton),
+                const SizedBox(width: AppSpace.s12),
+                Expanded(child: confirmButton),
+              ],
+            ),
+        ],
+      );
+    },
   );
   return result ?? false;
 }
@@ -1922,6 +1991,7 @@ class _DialogShell extends StatelessWidget {
     this.extra,
     this.destructive = false,
     this.barrierLocked = false,
+    this.compact = false,
   });
 
   final String title;
@@ -1930,6 +2000,7 @@ class _DialogShell extends StatelessWidget {
   final Widget? extra;
   final bool destructive;
   final bool barrierLocked;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -1945,19 +2016,35 @@ class _DialogShell extends StatelessWidget {
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: width.toDouble()),
         child: Padding(
-          padding: const EdgeInsets.all(AppSpace.s24),
+          padding: EdgeInsets.all(compact ? AppSpace.s16 : AppSpace.s24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(title, style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: AppSpace.s12),
-              Text(body, style: Theme.of(context).textTheme.bodyMedium),
+              Text(
+                title,
+                style: compact
+                    ? Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontSize: 17,
+                        height: 1.3,
+                      )
+                    : Theme.of(context).textTheme.titleMedium,
+              ),
+              SizedBox(height: compact ? AppSpace.s8 : AppSpace.s12),
+              Text(
+                body,
+                style: compact
+                    ? Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontSize: 14,
+                        height: 1.4,
+                      )
+                    : Theme.of(context).textTheme.bodyMedium,
+              ),
               if (extra != null) ...[
                 const SizedBox(height: AppSpace.s16),
                 extra!,
               ],
-              const SizedBox(height: AppSpace.s24),
+              SizedBox(height: compact ? AppSpace.s12 : AppSpace.s24),
               ...actions,
             ],
           ),

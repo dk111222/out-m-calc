@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -149,13 +150,52 @@ class _ChildrenReportPageState extends ConsumerState<ChildrenReportPage> {
   }
 
   Future<void> _export({required bool share}) async {
-    if (_sharing) return;
+    if (_sharing || _child == null) return;
+    final child = _child!;
+    final report = _reportFor(child);
+    if (report == null) return;
+    final box = _header.currentContext?.findRenderObject() as RenderBox?;
+    final width = box?.hasSize == true
+        ? box!.size.width
+        : MediaQuery.sizeOf(context).width - AppSpace.s16 * 2;
     setState(() => _sharing = true);
+    final text = _ReportText(Copy.of(context));
+    final cards = _pdfCards(
+      child: child,
+      report: report,
+      text: text,
+      onStart: (config, recordType) => _start(config, recordType: recordType),
+    );
+    final overlay = Overlay.of(context);
+    final pngs = <Uint8List>[];
     try {
-      final pngs = <Uint8List>[];
-      for (final key in [_header, _span, ..._blocks.keys]) {
-        final png = await _capture(key);
-        if (png != null) pngs.add(png);
+      for (final card in cards) {
+        final key = GlobalKey();
+        final entry = OverlayEntry(
+          builder: (context) => Positioned(
+            left: 0,
+            top: 0,
+            width: width,
+            child: IgnorePointer(
+              child: Opacity(
+                opacity: 0.01,
+                child: Material(
+                  color: AppColors.of(context).bg,
+                  child: RepaintBoundary(key: key, child: card),
+                ),
+              ),
+            ),
+          ),
+        );
+        overlay.insert(entry);
+        try {
+          await WidgetsBinding.instance.endOfFrame;
+          await WidgetsBinding.instance.endOfFrame;
+          final png = await _capture(key);
+          if (png != null) pngs.add(png);
+        } finally {
+          entry.remove();
+        }
       }
       if (pngs.isEmpty) throw StateError('empty');
       final pdf = await reportCardsPdf(pngs);
@@ -172,6 +212,74 @@ class _ChildrenReportPageState extends ConsumerState<ChildrenReportPage> {
     } finally {
       if (mounted) setState(() => _sharing = false);
     }
+  }
+
+  List<Widget> _pdfCards({
+    required _ChildSource child,
+    required LearningReport report,
+    required _ReportText text,
+    required void Function(SpeedConfig config, String recordType) onStart,
+  }) {
+    final cards = <Widget>[
+      _SelectedChildCard(child: child, text: text),
+      _SpanBar(month: _month, text: text, onMonth: (_) {}),
+      _OverviewCard(report: report, text: text),
+    ];
+    if (report.quiet) {
+      cards.add(
+        _EmptyReport(
+          report: report,
+          text: text,
+          onStart: () => onStart(dailyPractice(child.grade), 'daily'),
+        ),
+      );
+      return cards;
+    }
+    for (final metric in _Metric.values) {
+      cards.add(
+        _ChartCard(
+          report: report,
+          month: _month,
+          metric: metric,
+          text: text,
+          onMetric: (_) {},
+          forExport: true,
+        ),
+      );
+    }
+    final skills = _skills(report);
+    if (skills.isNotEmpty) {
+      cards.add(
+        _Section(
+          tight: true,
+          title: text.operations,
+          child: Column(
+            children: [
+              for (final stat in skills)
+                _SkillRow(stat: stat, label: text.skill(stat.key), text: text),
+            ],
+          ),
+        ),
+      );
+    }
+    if (report.topWrongs.isNotEmpty) {
+      cards.add(
+        _Section(
+          tight: true,
+          title: text.wrongs,
+          child: _WrongBlock(report: report, text: text),
+        ),
+      );
+    }
+    if (report.badges.isNotEmpty) {
+      cards.add(
+        _Section(
+          title: text.badges,
+          child: _Badges(report: report, text: text),
+        ),
+      );
+    }
+    return cards;
   }
 
   @override
@@ -215,7 +323,7 @@ class _ChildrenReportPageState extends ConsumerState<ChildrenReportPage> {
                       key: _header,
                       child: _SelectedChildCard(child: child, text: text),
                     ),
-                    const SizedBox(height: AppSpace.s12),
+                    const SizedBox(height: AppSpace.s8),
                     RepaintBoundary(
                       key: _span,
                       child: _SpanBar(
@@ -224,7 +332,7 @@ class _ChildrenReportPageState extends ConsumerState<ChildrenReportPage> {
                         onMonth: (month) => setState(() => _month = month),
                       ),
                     ),
-                    const SizedBox(height: AppSpace.s12),
+                    const SizedBox(height: AppSpace.s8),
                     _ReportBody(
                       blocks: _blocks,
                       child: child,
@@ -287,7 +395,7 @@ class _ReportText {
   String get accuracy => pick('整体正确率', 'Overall accuracy');
   String get chartProblems => pick('做题数', 'Problems solved');
   String get chartAccuracy => pick('正确率', 'Accuracy');
-  String get chartTime => pick('答题用时', 'Response time');
+  String get chartTime => pick('时长', 'Time');
   String get trend => pick('练习趋势', 'Progress trend');
   String get operations => pick('能力拆解', 'Skill breakdown');
   String get wrongs => pick('薄弱知识点', 'Weak areas');
@@ -316,7 +424,7 @@ class _ReportText {
     '完成第一次练习后，这里会显示进步报告。',
     'Complete your first session to see your progress report.',
   );
-  String streak(int days) => pick('连续 $days 天', 'Streak: $days days');
+  String streak(int days) => pick('$days天', '$days days');
 
   String level(SkillLevel value) => switch (value) {
     SkillLevel.mastered => pick('熟练掌握', 'Mastered'),
@@ -394,6 +502,7 @@ class _SpanBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _LineToggle<bool>(
+      height: 28,
       options: [(text.weekly, false), (text.monthly, true)],
       selected: month,
       onChanged: onMonth,
@@ -406,11 +515,13 @@ class _LineToggle<T> extends StatelessWidget {
     required this.options,
     required this.selected,
     required this.onChanged,
+    this.height = 36,
   });
 
   final List<(String, T)> options;
   final T selected;
   final ValueChanged<T> onChanged;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
@@ -433,14 +544,14 @@ class _LineToggle<T> extends StatelessWidget {
                   ),
                 ),
                 child: SizedBox(
-                  height: 36,
+                  height: height,
                   child: Center(
                     child: Text(
                       option.$1,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontSize: 13,
+                        fontSize: 12,
                         color: selected == option.$2
                             ? colors.accentInk
                             : colors.textMuted,
@@ -459,6 +570,8 @@ class _LineToggle<T> extends StatelessWidget {
   }
 }
 
+const _reportMetaSize = 12.0;
+
 class _SelectedChildCard extends StatelessWidget {
   const _SelectedChildCard({required this.child, required this.text});
 
@@ -470,25 +583,81 @@ class _SelectedChildCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Center(child: ChildAvatar(id: child.avatar, size: childPortraitSize)),
-        const SizedBox(height: AppSpace.s12),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              child: ChildNameGrade(
-                name: child.name,
-                gradeLabel: Copy.of(context).grade(child.grade),
-              ),
-            ),
-            const SizedBox(width: AppSpace.s8),
-            Text(
-              text.streak(child.streak),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
+        Center(
+          child: ChildAvatar(id: child.avatar, size: childPortraitSize),
+        ),
+        const SizedBox(height: AppSpace.s8),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: ClipRect(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: ChildGradeChip(
+                        label: Copy.of(context).grade(child.grade),
+                        fontSize: _reportMetaSize,
+                      ),
+                    ),
+                  ),
+                ),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: constraints.maxWidth / 2,
+                  ),
+                  child: Text(
+                    child.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontSize: 18,
+                      height: 1.2,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: ClipRect(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: _ReportStreak(label: text.streak(child.streak)),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _ReportStreak extends StatelessWidget {
+  const _ReportStreak({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          Icons.local_fire_department_rounded,
+          size: 14,
+          color: AppColors.of(context).warning,
+        ),
+        const SizedBox(width: 2),
+        Text(
+          label,
+          maxLines: 1,
+          softWrap: false,
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(fontSize: _reportMetaSize),
         ),
       ],
     );
@@ -551,7 +720,7 @@ class _ReportBody extends StatelessWidget {
             child: _OverviewCard(report: report, text: text),
           ),
           if (report.quiet) ...[
-            const SizedBox(height: AppSpace.s12),
+            const SizedBox(height: AppSpace.s8),
             RepaintBoundary(
               key: blocks.empty,
               child: _EmptyReport(
@@ -561,7 +730,7 @@ class _ReportBody extends StatelessWidget {
               ),
             ),
           ] else ...[
-            const SizedBox(height: AppSpace.s12),
+            const SizedBox(height: AppSpace.s8),
             RepaintBoundary(
               key: blocks.chart,
               child: _ChartCard(
@@ -573,10 +742,11 @@ class _ReportBody extends StatelessWidget {
               ),
             ),
             if (_skills(report).isNotEmpty) ...[
-              const SizedBox(height: AppSpace.s12),
+              const SizedBox(height: AppSpace.s8),
               RepaintBoundary(
                 key: blocks.skills,
                 child: _Section(
+                  tight: true,
                   title: text.operations,
                   child: Column(
                     children: [
@@ -592,10 +762,11 @@ class _ReportBody extends StatelessWidget {
               ),
             ],
             if (report.topWrongs.isNotEmpty) ...[
-              const SizedBox(height: AppSpace.s12),
+              const SizedBox(height: AppSpace.s8),
               RepaintBoundary(
                 key: blocks.wrongs,
                 child: _Section(
+                  tight: true,
                   title: text.wrongs,
                   child: _WrongBlock(
                     report: report,
@@ -606,7 +777,7 @@ class _ReportBody extends StatelessWidget {
               ),
             ],
             if (report.badges.isNotEmpty) ...[
-              const SizedBox(height: AppSpace.s12),
+              const SizedBox(height: AppSpace.s8),
               RepaintBoundary(
                 key: blocks.badges,
                 child: _Section(
@@ -657,20 +828,24 @@ class _OverviewCard extends StatelessWidget {
             ],
           ),
           if (sentence.isNotEmpty) ...[
-            const SizedBox(height: AppSpace.s12),
+            const SizedBox(height: AppSpace.s8),
             DecoratedBox(
               decoration: BoxDecoration(
                 color: colors.sky,
                 borderRadius: BorderRadius.circular(AppSpace.rMd),
               ),
               child: Padding(
-                padding: const EdgeInsets.all(AppSpace.s12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.s8,
+                  vertical: AppSpace.s8,
+                ),
                 child: Text(
                   sentence,
                   textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontSize: 14,
+                    height: 1.3,
+                  ),
                 ),
               ),
             ),
@@ -705,7 +880,7 @@ class _Figure extends StatelessWidget {
                 value,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontSize: 22,
+                  fontSize: 18,
                   height: 1.1,
                   fontWeight: FontWeight.w700,
                 ),
@@ -726,7 +901,9 @@ class _Figure extends StatelessWidget {
           Text(
             label,
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall,
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(fontSize: 12, height: 1.2),
           ),
         ],
       ),
@@ -741,6 +918,7 @@ class _ChartCard extends StatelessWidget {
     required this.metric,
     required this.text,
     required this.onMetric,
+    this.forExport = false,
   });
 
   final LearningReport report;
@@ -748,62 +926,76 @@ class _ChartCard extends StatelessWidget {
   final _Metric metric;
   final _ReportText text;
   final ValueChanged<_Metric> onMetric;
+  final bool forExport;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final values = [
-      for (final day in report.days)
-        switch (metric) {
-          _Metric.problems => day.problems.toDouble(),
-          _Metric.accuracy => day.accuracy?.toDouble(),
-          _Metric.time => day.averageMs == null ? null : day.averageMs! / 1000,
-        },
-    ];
+    final points = [for (final day in report.days) _chartPoint(day, metric)];
+    final values = [for (final point in points) point.$1];
+    final captions = [for (final point in points) point.$2];
+    final metricLabel = switch (metric) {
+      _Metric.problems => text.chartProblems,
+      _Metric.accuracy => text.chartAccuracy,
+      _Metric.time => text.chartTime,
+    };
+    const chartHeight = 78.0;
     return _Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(text.trend, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: AppSpace.s12),
-          _LineToggle<_Metric>(
-            options: [
-              (text.chartProblems, _Metric.problems),
-              (text.chartAccuracy, _Metric.accuracy),
-              (text.chartTime, _Metric.time),
-            ],
-            selected: metric,
-            onChanged: onMetric,
+          Text(
+            forExport ? '${text.trend} · $metricLabel' : text.trend,
+            style: _cardTitle(context),
           ),
-          const SizedBox(height: AppSpace.s8),
+          if (!forExport) ...[
+            const SizedBox(height: AppSpace.s4),
+            _LineToggle<_Metric>(
+              height: 24,
+              options: [
+                (text.chartProblems, _Metric.problems),
+                (text.chartAccuracy, _Metric.accuracy),
+                (text.chartTime, _Metric.time),
+              ],
+              selected: metric,
+              onChanged: onMetric,
+            ),
+          ],
+          const SizedBox(height: AppSpace.s4),
           SizedBox(
-            height: 128,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final width = maxWidth(
-                  constraints.maxWidth,
-                  report.days.length,
-                );
-                return SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: SizedBox(
-                    width: width,
-                    height: 128,
-                    child: CustomPaint(
-                      painter: _LinePainter(
-                        values: values,
-                        labels: [
-                          for (final day in report.days)
-                            _tick(day.date, month, text.copy.zh),
-                        ],
-                        line: colors.accentInk,
-                        label: colors.textMuted,
+            height: chartHeight,
+            child: values.every((value) => value == null)
+                ? Center(
+                    child: Text(
+                      text.pick('这几天还没有记录', 'Nothing in this period'),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontSize: 12,
+                        color: colors.textMuted,
                       ),
                     ),
+                  )
+                : LayoutBuilder(
+                    builder: (context, constraints) {
+                      final width = forExport
+                          ? constraints.maxWidth
+                          : maxWidth(constraints.maxWidth, report.days.length);
+                      return _TrendPlot(
+                        width: width,
+                        height: chartHeight,
+                        scrollToEnd: !forExport && width > constraints.maxWidth,
+                        painter: _LinePainter(
+                          values: values,
+                          captions: captions,
+                          labels: [
+                            for (final day in report.days)
+                              _tick(day.date, month, text.copy.zh),
+                          ],
+                          line: colors.accentInk,
+                          label: colors.textMuted,
+                        ),
+                      );
+                    },
                   ),
-                );
-              },
-            ),
           ),
         ],
       ),
@@ -811,9 +1003,101 @@ class _ChartCard extends StatelessWidget {
   }
 
   double maxWidth(double view, int count) {
-    final wanted = count * (month ? 28.0 : 0.0);
+    final wanted = count * (month ? 22.0 : 0.0);
     if (!month) return view;
     return wanted < view ? view : wanted;
+  }
+}
+
+/// Value and the number drawn above the point. Empty days stay blank.
+(double?, String?) _chartPoint(DayPoint day, _Metric metric) {
+  switch (metric) {
+    case _Metric.problems:
+      if (day.problems <= 0) return (null, null);
+      return (day.problems.toDouble(), '${day.problems}');
+    case _Metric.accuracy:
+      final rate = day.accuracy;
+      if (rate == null) return (null, null);
+      return (rate.toDouble(), '$rate%');
+    case _Metric.time:
+      if (day.problems <= 0) return (null, null);
+      final ms = day.averageMs ?? 0;
+      return (ms / 1000, _chartClock(ms));
+  }
+}
+
+String _chartClock(int milliseconds) {
+  final total = milliseconds <= 0 ? 0 : (milliseconds / 1000).round();
+  final minutes = total ~/ 60;
+  final seconds = (total % 60).toString().padLeft(2, '0');
+  return '$minutes:$seconds';
+}
+
+class _TrendPlot extends StatefulWidget {
+  const _TrendPlot({
+    required this.width,
+    required this.height,
+    required this.scrollToEnd,
+    required this.painter,
+  });
+
+  final double width;
+  final double height;
+  final bool scrollToEnd;
+  final CustomPainter painter;
+
+  @override
+  State<_TrendPlot> createState() => _TrendPlotState();
+}
+
+class _TrendPlotState extends State<_TrendPlot> {
+  final _scroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _showLatest();
+  }
+
+  @override
+  void didUpdateWidget(_TrendPlot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.width != widget.width ||
+        oldWidget.scrollToEnd != widget.scrollToEnd) {
+      _showLatest();
+    }
+  }
+
+  void _showLatest() {
+    if (!widget.scrollToEnd) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      _scroll.jumpTo(_scroll.position.maxScrollExtent);
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final paint = SizedBox(
+      width: widget.width,
+      height: widget.height,
+      child: CustomPaint(
+        painter: widget.painter,
+        child: const SizedBox.expand(),
+      ),
+    );
+    if (!widget.scrollToEnd) return paint;
+    return SingleChildScrollView(
+      controller: _scroll,
+      scrollDirection: Axis.horizontal,
+      child: paint,
+    );
   }
 }
 
@@ -828,20 +1112,22 @@ String _tick(String ymd, bool month, bool zh) {
 class _LinePainter extends CustomPainter {
   const _LinePainter({
     required this.values,
+    required this.captions,
     required this.labels,
     required this.line,
     required this.label,
   });
 
   final List<double?> values;
+  final List<String?> captions;
   final List<String> labels;
   final Color line;
   final Color label;
 
   @override
   void paint(Canvas canvas, Size size) {
-    const top = 8.0;
-    const bottom = 18.0;
+    const top = 14.0;
+    const bottom = 14.0;
     final plot = size.height - top - bottom;
     final count = values.length;
     if (count == 0) return;
@@ -869,7 +1155,10 @@ class _LinePainter extends CustomPainter {
     final stroke = Paint()
       ..color = line
       ..strokeWidth = 2
-      ..style = PaintingStyle.stroke;
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final marks = <(Offset, String?)>[];
     for (var i = 0; i < count; i++) {
       final value = values[i];
       if (value == null) {
@@ -883,11 +1172,18 @@ class _LinePainter extends CustomPainter {
       } else {
         path.lineTo(point.dx, point.dy);
       }
-      canvas.drawCircle(point, 3, dot);
+      marks.add((point, i < captions.length ? captions[i] : null));
     }
     canvas.drawPath(path, stroke);
+    for (final mark in marks) {
+      canvas.drawCircle(mark.$1, 3, dot);
+      final caption = mark.$2;
+      if (caption != null && caption.isNotEmpty) {
+        _paintCaption(canvas, caption, mark.$1, size);
+      }
+    }
 
-    final style = TextStyle(color: label, fontSize: 11);
+    final style = TextStyle(color: label, fontSize: 9, height: 1);
     for (var i = 0; i < labels.length; i++) {
       if (monthCrowded(count) && i % 2 == 1) continue;
       final painter = TextPainter(
@@ -903,9 +1199,26 @@ class _LinePainter extends CustomPainter {
 
   bool monthCrowded(int count) => count > 16;
 
+  void _paintCaption(Canvas canvas, String caption, Offset point, Size size) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: caption,
+        style: TextStyle(color: line, fontSize: 9, height: 1),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final dx = (point.dx - painter.width / 2)
+        .clamp(0.0, max(0.0, size.width - painter.width))
+        .toDouble();
+    final dy = max(0.0, point.dy - painter.height - 4);
+    painter.paint(canvas, Offset(dx, dy));
+  }
+
   @override
   bool shouldRepaint(covariant _LinePainter oldDelegate) {
-    return oldDelegate.values != values || oldDelegate.line != line;
+    return oldDelegate.values != values ||
+        oldDelegate.captions != captions ||
+        oldDelegate.line != line;
   }
 }
 
@@ -926,7 +1239,7 @@ class _SkillRow extends StatelessWidget {
     final needs = stat.level == SkillLevel.needsPractice;
     final color = needs ? colors.warning : colors.accentInk;
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpace.s12),
+      padding: const EdgeInsets.only(bottom: AppSpace.s4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -935,34 +1248,39 @@ class _SkillRow extends StatelessWidget {
               Expanded(
                 child: Text(
                   label,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    fontSize: 14,
+                    height: 1.2,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
               Text(
                 text.level(stat.level),
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  fontSize: 12,
                   color: color,
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           ClipRRect(
             borderRadius: BorderRadius.circular(AppSpace.rPill),
             child: LinearProgressIndicator(
               value: stat.asked == 0 ? 0 : stat.correct / stat.asked,
-              minHeight: 8,
+              minHeight: 4,
               backgroundColor: colors.sunken,
               color: color,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
           Text(
             '${stat.accuracy}% · ${text.pace(stat.averageMs)}',
-            style: Theme.of(context).textTheme.bodySmall,
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(fontSize: 12, height: 1.2),
           ),
         ],
       ),
@@ -971,15 +1289,11 @@ class _SkillRow extends StatelessWidget {
 }
 
 class _WrongBlock extends StatelessWidget {
-  const _WrongBlock({
-    required this.report,
-    required this.text,
-    required this.onWrongs,
-  });
+  const _WrongBlock({required this.report, required this.text, this.onWrongs});
 
   final LearningReport report;
   final _ReportText text;
-  final VoidCallback onWrongs;
+  final VoidCallback? onWrongs;
 
   @override
   Widget build(BuildContext context) {
@@ -989,16 +1303,32 @@ class _WrongBlock extends StatelessWidget {
       children: [
         for (final stat in report.topWrongs)
           Padding(
-            padding: const EdgeInsets.only(bottom: AppSpace.s8),
+            padding: const EdgeInsets.only(bottom: 2),
             child: Text(
               '${text.skill(stat.key)} · ${stat.asked}',
-              style: theme.textTheme.bodyMedium,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontSize: 14,
+                height: 1.25,
+              ),
             ),
           ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton(onPressed: onWrongs, child: Text(text.viewWrongs)),
-        ),
+        if (onWrongs != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                minimumSize: const Size(0, 28),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                textStyle: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(fontSize: 12),
+              ),
+              onPressed: onWrongs,
+              child: Text(text.viewWrongs),
+            ),
+          ),
       ],
     );
   }
@@ -1014,8 +1344,8 @@ class _Badges extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     return Wrap(
-      spacing: AppSpace.s8,
-      runSpacing: AppSpace.s8,
+      spacing: AppSpace.s4,
+      runSpacing: AppSpace.s4,
       children: [
         for (final badge in report.badges)
           DecoratedBox(
@@ -1025,10 +1355,15 @@ class _Badges extends StatelessWidget {
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(
-                horizontal: AppSpace.s12,
-                vertical: AppSpace.s8,
+                horizontal: AppSpace.s8,
+                vertical: AppSpace.s4,
               ),
-              child: Text(text.badge(badge)),
+              child: Text(
+                text.badge(badge),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(fontSize: 12),
+              ),
             ),
           ),
       ],
@@ -1060,33 +1395,40 @@ class _EmptyReport extends StatelessWidget {
               shape: BoxShape.circle,
             ),
             child: Padding(
-              padding: const EdgeInsets.all(AppSpace.s16),
+              padding: const EdgeInsets.all(AppSpace.s12),
               child: Icon(
                 Icons.auto_stories_outlined,
                 color: colors.accentInk,
-                size: 36,
+                size: 28,
               ),
             ),
           ),
-          const SizedBox(height: AppSpace.s12),
+          const SizedBox(height: AppSpace.s8),
           Text(
             text.emptyTitle,
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleMedium,
+            style: _cardTitle(context),
           ),
           const SizedBox(height: AppSpace.s8),
           Text(
             text.emptyBody,
             textAlign: TextAlign.center,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(color: colors.textMuted),
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              fontSize: 14,
+              height: 1.3,
+              color: colors.textMuted,
+            ),
           ),
           if (last.isNotEmpty) ...[
-            const SizedBox(height: AppSpace.s8),
-            Text(last, style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: AppSpace.s4),
+            Text(
+              last,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(fontSize: 12),
+            ),
           ],
-          const SizedBox(height: AppSpace.s16),
+          const SizedBox(height: AppSpace.s12),
           AppButton(label: text.startPractice, onPressed: onStart),
         ],
       ),
@@ -1095,10 +1437,15 @@ class _EmptyReport extends StatelessWidget {
 }
 
 class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.child});
+  const _Section({
+    required this.title,
+    required this.child,
+    this.tight = false,
+  });
 
   final String title;
   final Widget child;
+  final bool tight;
 
   @override
   Widget build(BuildContext context) {
@@ -1106,13 +1453,21 @@ class _Section extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(title, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: AppSpace.s12),
+          Text(title, style: _cardTitle(context)),
+          SizedBox(height: tight ? AppSpace.s4 : AppSpace.s8),
           child,
         ],
       ),
     );
   }
+}
+
+TextStyle? _cardTitle(BuildContext context) {
+  return Theme.of(context).textTheme.titleMedium?.copyWith(
+    fontSize: 14,
+    height: 1.25,
+    fontWeight: FontWeight.w600,
+  );
 }
 
 class _Card extends StatelessWidget {
@@ -1130,7 +1485,7 @@ class _Card extends StatelessWidget {
         border: Border.all(color: colors.border),
         boxShadow: colors.cardShadow,
       ),
-      child: Padding(padding: const EdgeInsets.all(AppSpace.s16), child: child),
+      child: Padding(padding: const EdgeInsets.all(AppSpace.s12), child: child),
     );
   }
 }

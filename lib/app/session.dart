@@ -822,6 +822,30 @@ class AppController extends ChangeNotifier {
     return true;
   }
 
+  /// Deletes every child's practice, mistakes, and streaks. Profiles and the
+  /// account stay.
+  Future<void> clearLearningRecords() async {
+    final wasChild = childMode;
+    final previous = activeLearnerId;
+    if (wasChild) {
+      childMode = false;
+      _session();
+    }
+    try {
+      await store.clearLearningRecords();
+      learners = await store.readLearners();
+    } finally {
+      if (wasChild) {
+        childMode = true;
+        activeLearnerId = previous;
+        _session();
+      }
+    }
+    await refreshSnapshot();
+    await _refreshFinishedDaily();
+    await refreshTraining();
+  }
+
   Future<bool> removeLearner(String id, String pin, {String? again}) async {
     final ok = await submitPin(pin, again: again);
     if (!ok) return false;
@@ -1236,18 +1260,22 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Writes one finished practice into the three-day log.
+  /// Writes one practice into the thirty-day log.
+  ///
+  /// [id] keeps a half-finished round on the same row when the child
+  /// leaves and later continues.
   Future<void> keepTraining({
     required String learnerId,
     required String type,
     required int durationMs,
     required List<TrainingQuestion> questions,
     bool collectErrors = false,
+    String? id,
   }) async {
     if (questions.isEmpty) return;
     final now = clock.now().toUtc();
     final practice = TrainingPractice(
-      id: newId(),
+      id: id == null || id.isEmpty ? newId() : id,
       learnerId: learnerId,
       type: type,
       questionCount: questions.length,
@@ -1575,6 +1603,7 @@ class PracticeController extends ChangeNotifier {
     final current = view;
     if (current == null) return;
     final effect = practiceSubmit(current);
+    final answered = effect.view.answers.length != current.answers.length;
     view = effect.view;
     notifyListeners();
     if (identical(effect.view, current) && effect.attempt == null) return;
@@ -1584,6 +1613,7 @@ class PracticeController extends ChangeNotifier {
         await app.recordAttempt(effect.attempt!);
       }
       await _persist();
+      if (answered) await _rememberProgress(view!);
     } catch (_) {
       view = current;
       app.banner = app.copy.couldNotSave;
@@ -1636,24 +1666,40 @@ class PracticeController extends ChangeNotifier {
     try {
       await app.finishRound(done.learnerId);
     } catch (_) {}
-    final type = done.recordType.isNotEmpty
-        ? done.recordType
-        : (done.repairWrongId != null
-              ? 'repair'
-              : (done.trickId.startsWith('scan:')
-                    ? 'scan'
-                    : 'trick:${done.trickId}'));
-    if (done.answers.isEmpty) {
-      _logged = true;
-      return;
+    if (await _rememberProgress(done)) _logged = true;
+  }
+
+  String _practiceType(PracticeView done) {
+    if (done.recordType.isNotEmpty) return done.recordType;
+    if (done.repairWrongId != null) return 'repair';
+    if (done.trickId.startsWith('scan:')) return 'scan';
+    return 'trick:${done.trickId}';
+  }
+
+  int _liveElapsed() {
+    final extra = _clockAt == null
+        ? 0
+        : DateTime.now().difference(_clockAt!).inMilliseconds;
+    return _bankedMs + extra;
+  }
+
+  /// Saves answered questions from a round that is still open.
+  Future<bool> _rememberProgress(PracticeView done) async {
+    if (_logged || done.answers.isEmpty) return true;
+    try {
+      await app.keepTraining(
+        learnerId: done.learnerId,
+        type: _practiceType(done),
+        durationMs: max(done.elapsedMs, _liveElapsed()),
+        questions: done.answers,
+        id: done.logId,
+      );
+      return true;
+    } catch (_) {
+      app.banner = app.copy.couldNotSave;
+      app.notifyListeners();
+      return false;
     }
-    await app.keepTraining(
-      learnerId: done.learnerId,
-      type: type,
-      durationMs: done.elapsedMs,
-      questions: done.answers,
-    );
-    _logged = true;
   }
 
   Future<void> _persist() async {
@@ -1675,7 +1721,18 @@ class PracticeController extends ChangeNotifier {
     _timer?.cancel();
     _captureElapsed();
     if (view != null) view = view!.copy(elapsedMs: _bankedMs);
+    if (view != null) await _rememberProgress(view!);
     await _persist();
+  }
+
+  /// Drops the open round without writing it back.
+  void discard() {
+    _timer?.cancel();
+    view = null;
+    reportDue = false;
+    _logged = true;
+    _clockAt = null;
+    notifyListeners();
   }
 
   void _beginClock() {
@@ -1815,6 +1872,7 @@ class SpeedController extends ChangeNotifier {
       await _finish();
       return;
     }
+    await _rememberSpeed();
     _flash?.cancel();
     _flash = Timer(correctAdvance, () async {
       final latest = view;
@@ -1905,28 +1963,52 @@ class SpeedController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    final type = view!.recordType.isNotEmpty
-        ? view!.recordType
-        : speedTrainingType(view!.config, view!.grade);
-    try {
-      await app.keepTraining(
-        learnerId: view!.learnerId,
-        type: type,
-        durationMs: view!.elapsedMs,
-        questions: view!.answers,
-      );
-      _logged = true;
-    } catch (_) {
-      app.banner = app.copy.couldNotSave;
-      app.notifyListeners();
-    }
+    if (await _rememberSpeed()) _logged = true;
     notifyListeners();
   }
 
   Future<void> leave() async {
     _captureElapsed();
     if (view != null) view = view!.copy(elapsedMs: _bankedMs);
+    await _rememberSpeed();
     await _persist();
+  }
+
+  /// Drops the open round without writing it back.
+  void discard() {
+    _flash?.cancel();
+    _ticker?.cancel();
+    _ticker = null;
+    view = null;
+    reportDue = false;
+    _logged = true;
+    _clockAt = null;
+    notifyListeners();
+  }
+
+  String _speedType(SpeedView done) {
+    if (done.recordType.isNotEmpty) return done.recordType;
+    return speedTrainingType(done.config, done.grade);
+  }
+
+  /// Saves answered questions from a speed round that is still open.
+  Future<bool> _rememberSpeed() async {
+    final done = view;
+    if (_logged || done == null || done.answers.isEmpty) return true;
+    try {
+      await app.keepTraining(
+        learnerId: done.learnerId,
+        type: _speedType(done),
+        durationMs: max(done.elapsedMs, _elapsedNow()),
+        questions: done.answers,
+        id: done.logId,
+      );
+      return true;
+    } catch (_) {
+      app.banner = app.copy.couldNotSave;
+      app.notifyListeners();
+      return false;
+    }
   }
 
   Future<void> _persist() async {

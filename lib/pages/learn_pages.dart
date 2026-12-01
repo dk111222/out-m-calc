@@ -232,6 +232,9 @@ class _Group extends StatelessWidget {
       caption: locked
           ? t.laterGradeTrick
           : '${t.grade(trick.grade)} · ${shown.shortRange}',
+      captionStyle: locked
+          ? null
+          : Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 12),
       mastered: mastery[trick.id]?.mastered ?? false,
       saved: learner.favorites.contains(trick.id),
       onPressed: locked

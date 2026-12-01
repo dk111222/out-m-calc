@@ -38,22 +38,26 @@ class HomeChildPhotoGradeButton extends StatelessWidget {
     }
     return InkWell(
       onTap: () => _unavailable(context),
-      borderRadius: BorderRadius.circular(AppSpace.rMd),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 4),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.photo_camera_rounded, size: 16, color: colors.accentInk),
-            const SizedBox(width: 4),
+            Icon(Icons.photo_camera_outlined, size: 20, color: colors.text),
+            const SizedBox(width: 6),
             Flexible(
-              child: Text(
-                'Check work',
-                maxLines: 2,
-                textAlign: TextAlign.center,
-                style: Theme.of(
-                  context,
-                ).textTheme.labelSmall?.copyWith(color: colors.text),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'Check work',
+                  maxLines: 1,
+                  softWrap: false,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontSize: 14,
+                    color: colors.text,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
             ),
           ],

@@ -456,7 +456,8 @@ class _ErrorCollectionPageState extends ConsumerState<ErrorCollectionPage> {
   }
 }
 
-/// Compact identity row, with quiet corrected and accuracy figures underneath.
+/// Learner portrait and the two mistake totals. Matches the home card:
+/// cream page, white surface, large radius, no drop shadow.
 class ErrorOverviewCard extends StatelessWidget {
   const ErrorOverviewCard({
     super.key,
@@ -478,70 +479,118 @@ class ErrorOverviewCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
+    final t = Copy.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.surface,
         borderRadius: BorderRadius.circular(AppSpace.rLg),
         border: Border.all(color: colors.border),
-        boxShadow: colors.cardShadow,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ChildIdentityBar(
-            avatarId: avatarId,
-            name: name,
-            gradeLabel: gradeLabel,
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-            child: _OverviewStats(fixed: fixed, total: total, rate: rate),
-          ),
-        ],
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpace.s16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                ChildAvatar(id: avatarId, size: 56),
+                const SizedBox(width: AppSpace.s12),
+                Flexible(
+                  child: Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                if (gradeLabel.isNotEmpty) ...[
+                  const SizedBox(width: AppSpace.s8),
+                  ChildGradeChip(label: gradeLabel),
+                ],
+              ],
+            ),
+            const SizedBox(height: AppSpace.s16),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _MistakeStat(
+                    icon: Icons.fact_check_outlined,
+                    label: t.pick('已修正/总错题', 'Corrected / Total'),
+                    value: '$fixed / $total',
+                  ),
+                ),
+                Expanded(
+                  child: _MistakeStat(
+                    icon: Icons.track_changes_outlined,
+                    label: t.pick('修复正确率', 'Accuracy Rate'),
+                    value: '$rate%',
+                    alignEnd: true,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _OverviewStats extends StatelessWidget {
-  const _OverviewStats({
-    required this.fixed,
-    required this.total,
-    required this.rate,
+class _MistakeStat extends StatelessWidget {
+  const _MistakeStat({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.alignEnd = false,
   });
 
-  final int fixed;
-  final int total;
-  final int rate;
+  final IconData icon;
+  final String label;
+  final String value;
+  final bool alignEnd;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    final quiet = Theme.of(context).textTheme.labelSmall?.copyWith(
-      fontSize: 12,
-      height: 1.2,
-      fontWeight: FontWeight.w500,
-      color: colors.textMuted,
-      fontFeatures: const [],
-    );
-    final figure = quiet?.copyWith(
-      fontWeight: FontWeight.w600,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      alignment: Alignment.centerLeft,
+    final theme = Theme.of(context);
+    final cross = alignEnd ? CrossAxisAlignment.end : CrossAxisAlignment.start;
+    return Align(
+      alignment: alignEnd ? Alignment.centerRight : Alignment.centerLeft,
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Corrected / Total', maxLines: 1, style: quiet),
-          const SizedBox(width: 4),
-          Text('$fixed/$total', style: figure),
-          const SizedBox(width: 16),
-          Text('Accuracy Rate', maxLines: 1, style: quiet),
-          const SizedBox(width: 4),
-          Text('$rate%', style: figure),
+          Icon(icon, size: 20, color: colors.text),
+          const SizedBox(width: AppSpace.s8),
+          Column(
+            crossAxisAlignment: cross,
+            children: [
+              Text(
+                label,
+                maxLines: 2,
+                textAlign: alignEnd ? TextAlign.end : TextAlign.start,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontSize: 12,
+                  height: 1.3,
+                  fontWeight: FontWeight.w600,
+                  color: colors.text,
+                ),
+              ),
+              const SizedBox(height: AppSpace.s4),
+              Text(
+                value,
+                maxLines: 1,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontSize: 22,
+                  height: 1.2,
+                  fontWeight: FontWeight.w700,
+                  color: colors.success,
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -610,7 +659,7 @@ class _MistakeActionButton extends StatelessWidget {
         disabledForegroundColor: foreground,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppSpace.rLg),
+          borderRadius: BorderRadius.circular(AppSpace.rPill),
           side: BorderSide(
             color: enabled && !filled ? colors.border : Colors.transparent,
           ),
@@ -653,7 +702,7 @@ class _ErrorDayCard extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: radius,
-        boxShadow: colors.cardShadow,
+        border: Border.all(color: colors.border),
       ),
       child: Material(
         color: colors.surface,
@@ -1413,7 +1462,6 @@ class ErrorMissCard extends StatelessWidget {
     final t = Copy.of(context);
     final sep = t.zh ? '：' : ': ';
     final line = Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.4);
-    final problem = wrong.isEmpty ? question : '$question = $wrong';
     final status = fixed ? t.correctedTag : t.openTag;
     final mark = fixed ? Icons.check_rounded : Icons.close_rounded;
     final markInk = fixed ? _correctInk : _wrongInk;
@@ -1424,13 +1472,10 @@ class ErrorMissCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Expanded(
-              child: Row(
-                children: [
-                  Text('${t.pick('错题原题', 'Problem')}$sep', style: line),
-                  Flexible(
-                    child: MathText(text: problem, style: line),
-                  ),
-                ],
+              child: FilledProblemText(
+                question: question,
+                result: wrong,
+                style: line,
               ),
             ),
             const SizedBox(width: AppSpace.s12),

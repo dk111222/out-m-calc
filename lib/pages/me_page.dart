@@ -383,6 +383,11 @@ class SettingList extends ConsumerWidget {
             : null,
         onTap: () => context.go(signedIn ? '/account' : '/sign-in'),
       ),
+      _SettingRow(
+        icon: Icons.delete_outline,
+        label: t.clearData,
+        onTap: () => clearStoredLearning(context, ref),
+      ),
       _SettingSwitch(
         icon: Icons.volume_up_outlined,
         label: t.soundEffects,
@@ -396,6 +401,11 @@ class SettingList extends ConsumerWidget {
         value: settings.readAloudEnabled,
         onChanged: (value) =>
             app.updateSettings(settings.copyWith(readAloudEnabled: value)),
+      ),
+      _SettingRow(
+        icon: Icons.description_outlined,
+        label: t.userAgreement,
+        onTap: () => context.go('/terms?from=me'),
       ),
       _SettingRow(
         icon: Icons.shield_outlined,
@@ -764,6 +774,24 @@ String _accountName(DeviceSettings settings, Copy t) {
   if (email != null && email.isNotEmpty) return email;
   if (name != null && name.isNotEmpty) return name;
   return t.loginMethod(settings.accountProvider);
+}
+
+/// Asks, then deletes every child's practice and mistakes on this device.
+Future<void> clearStoredLearning(BuildContext context, WidgetRef ref) async {
+  final t = Copy.of(context);
+  final yes = await showConfirm(
+    context,
+    title: t.clearData,
+    body: t.clearDataBody,
+    confirm: t.clearData,
+    cancel: t.cancel,
+    destructive: true,
+    compact: true,
+  );
+  if (!yes || !context.mounted) return;
+  ref.read(practiceProvider).discard();
+  ref.read(speedProvider).discard();
+  await ref.read(appProvider).clearLearningRecords();
 }
 
 /// Deletes the parent account after a confirm step and the parent code.

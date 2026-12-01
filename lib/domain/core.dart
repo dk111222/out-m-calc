@@ -1208,6 +1208,7 @@ class Learner {
     String? lastPracticeDate,
     bool clearLastDate = false,
     String? streakSkipWeek,
+    bool clearSkip = false,
     bool? streakSkipUsed,
     List<String>? favorites,
     Map<String, String>? seenLessons,
@@ -1225,8 +1226,12 @@ class Learner {
       lastPracticeDate: clearLastDate
           ? null
           : (lastPracticeDate ?? this.lastPracticeDate),
-      streakSkipWeek: streakSkipWeek ?? this.streakSkipWeek,
-      streakSkipUsed: streakSkipUsed ?? this.streakSkipUsed,
+      streakSkipWeek: clearSkip
+          ? null
+          : (streakSkipWeek ?? this.streakSkipWeek),
+      streakSkipUsed: clearSkip
+          ? false
+          : (streakSkipUsed ?? this.streakSkipUsed),
       favorites: favorites ?? this.favorites,
       seenLessons: seenLessons ?? this.seenLessons,
       streakNotice: clearNotice ? null : (streakNotice ?? this.streakNotice),

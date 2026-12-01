@@ -9,29 +9,39 @@ import '../l10n/copy.dart';
 /// Home card and the mistake book use this same portrait size.
 const double childPortraitSize = 72;
 
-/// Grade in a small peach chip. Half the name size, fully rounded.
+/// Grade in a small peach chip. Fully rounded, 12px unless a size is passed.
 class ChildGradeChip extends StatelessWidget {
-  const ChildGradeChip({super.key, required this.label});
+  const ChildGradeChip({super.key, required this.label, this.fontSize});
 
   final String label;
+
+  /// Defaults to 12 on every page.
+  final double? fontSize;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final nameStyle = Theme.of(context).textTheme.titleMedium;
-    final nameSize = nameStyle?.fontSize ?? 20;
+    final size = fontSize ?? 12;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.peach,
         borderRadius: BorderRadius.circular(AppSpace.rPill),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        padding: EdgeInsets.symmetric(
+          horizontal: fontSize == null ? 8 : 10,
+          vertical: fontSize == null ? 2 : 4,
+        ),
         child: Text(
           label,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: nameStyle?.copyWith(fontSize: nameSize / 2),
+          style: nameStyle?.copyWith(
+            fontSize: size,
+            fontWeight: fontSize == null ? null : FontWeight.w600,
+            color: colors.text,
+          ),
         ),
       ),
     );
@@ -89,16 +99,16 @@ class ChildIdentityBar extends StatelessWidget {
             const SizedBox(width: AppSpace.s8),
             Icon(
               Icons.local_fire_department_rounded,
-              size: 16,
+              size: 14,
               color: colors.warning,
             ),
             const SizedBox(width: 2),
             Text(
               streak,
               maxLines: 1,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: colors.text,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(fontSize: 12, color: colors.text),
             ),
           ],
         ],
@@ -190,10 +200,18 @@ List<BoxShadow> _shadowOf(BuildContext context) {
 }
 
 class ChildAvatar extends StatelessWidget {
-  const ChildAvatar({super.key, required this.id, this.size = 48});
+  const ChildAvatar({
+    super.key,
+    required this.id,
+    this.size = 48,
+    this.circle = false,
+  });
 
   final String id;
   final double size;
+
+  /// Fully round portrait with a thin border.
+  final bool circle;
 
   @override
   Widget build(BuildContext context) {
@@ -201,7 +219,8 @@ class ChildAvatar extends StatelessWidget {
     final resolved = photo != null
         ? id
         : (learnerAvatarIds.contains(id) ? id : learnerAvatarIds.first);
-    final radius = size * 0.22;
+    final borderWidth = circle ? 2.0 : 1.0;
+    final radius = circle ? size / 2 : size * 0.22;
     final file = photo == null ? null : File(photo);
     final hasPhoto = file != null && file.existsSync();
     return Align(
@@ -215,11 +234,13 @@ class ChildAvatar extends StatelessWidget {
           decoration: BoxDecoration(
             color: _surfaceOf(context),
             borderRadius: BorderRadius.circular(radius),
-            border: Border.all(color: _borderOf(context), width: 1),
-            boxShadow: _shadowOf(context),
+            border: Border.all(color: _borderOf(context), width: borderWidth),
+            boxShadow: circle ? const [] : _shadowOf(context),
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(radius > 1 ? radius - 0.5 : 0),
+            borderRadius: BorderRadius.circular(
+              radius > borderWidth ? radius - borderWidth : 0,
+            ),
             child: hasPhoto
                 ? Image.file(
                     file,

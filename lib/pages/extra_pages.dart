@@ -469,7 +469,17 @@ class SettingsPage extends ConsumerWidget {
             const SizedBox(height: AppSpace.s16),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text(Copy.of(context).privacyPolicy),
+              title: Text(t.clearData),
+              onTap: () => clearStoredLearning(context, ref),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(t.userAgreement),
+              onTap: () => context.go('/terms?from=settings'),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(t.privacyPolicy),
               onTap: () => context.go('/settings/privacy'),
             ),
             const SizedBox(height: AppSpace.s16),
@@ -562,7 +572,7 @@ class MeSettingsCard extends ConsumerWidget {
               ),
             ),
             ListTile(
-              title: Text(t.userPolicy),
+              title: Text(t.userAgreement),
               trailing: Icon(Icons.chevron_right, color: colors.textMuted),
               onTap: () => context.go('/terms?from=me'),
             ),
@@ -697,10 +707,16 @@ class TermsPage extends StatelessWidget {
     final t = Copy.of(context);
     final from = GoRouterState.of(context).uri.queryParameters['from'];
     return PageFrame(
-      title: t.userPolicy,
+      title: t.userAgreement,
       leading: IconButton(
         tooltip: t.back,
-        onPressed: () => context.go(from == 'sign-in' ? '/sign-in' : '/prefs'),
+        onPressed: () => context.go(
+          from == 'sign-in'
+              ? '/sign-in'
+              : from == 'settings'
+              ? '/settings'
+              : '/prefs',
+        ),
         icon: const Icon(Icons.arrow_back),
       ),
       body: Column(

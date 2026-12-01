@@ -6,6 +6,9 @@ abstract class AppStore {
   Future<DeviceSettings> readSettings();
   Future<void> saveSettings(DeviceSettings settings);
   Future<void> wipe();
+
+  /// Deletes practice history for every child. Profiles and the account stay.
+  Future<void> clearLearningRecords();
   Future<List<Learner>> readLearners();
   Future<void> saveLearner(Learner learner);
   Future<void> deleteLearner(String id);
