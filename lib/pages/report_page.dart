@@ -271,14 +271,6 @@ class _ChildrenReportPageState extends ConsumerState<ChildrenReportPage> {
         ),
       );
     }
-    if (report.badges.isNotEmpty) {
-      cards.add(
-        _Section(
-          title: text.badges,
-          child: _Badges(report: report, text: text),
-        ),
-      );
-    }
     return cards;
   }
 
@@ -399,7 +391,6 @@ class _ReportText {
   String get trend => pick('练习趋势', 'Progress trend');
   String get operations => pick('能力拆解', 'Skill breakdown');
   String get wrongs => pick('薄弱知识点', 'Weak areas');
-  String get badges => pick('成就', 'Achievements');
   String get share => pick('分享报告', 'Share report');
   String get exportPdf => pick('导出 PDF', 'Export PDF');
   String get viewWrongs => pick('查看错题', 'View wrong problems');
@@ -457,13 +448,6 @@ class _ReportText {
     'basic' => pick('基础', 'Basic'),
     'intermediate' => pick('进阶', 'Intermediate'),
     'challenge' => pick('挑战', 'Challenge'),
-    _ => key,
-  };
-
-  String badge(String key) => switch (key) {
-    'perfect' => pick('全对一轮', 'Perfect round'),
-    'speed' => pick('速度之星', 'Speed star'),
-    'consistent' => pick('坚持练习', 'Consistent learner'),
     _ => key,
   };
 
@@ -678,10 +662,9 @@ class _ReportBlocks {
   final chart = GlobalKey();
   final skills = GlobalKey();
   final wrongs = GlobalKey();
-  final badges = GlobalKey();
   final empty = GlobalKey();
 
-  List<GlobalKey> get keys => [overview, chart, empty, skills, wrongs, badges];
+  List<GlobalKey> get keys => [overview, chart, empty, skills, wrongs];
 }
 
 class _ReportBody extends StatelessWidget {
@@ -773,16 +756,6 @@ class _ReportBody extends StatelessWidget {
                     text: text,
                     onWrongs: onWrongs,
                   ),
-                ),
-              ),
-            ],
-            if (report.badges.isNotEmpty) ...[
-              const SizedBox(height: AppSpace.s8),
-              RepaintBoundary(
-                key: blocks.badges,
-                child: _Section(
-                  title: text.badges,
-                  child: _Badges(report: report, text: text),
                 ),
               ),
             ],
@@ -1327,43 +1300,6 @@ class _WrongBlock extends StatelessWidget {
               ),
               onPressed: onWrongs,
               child: Text(text.viewWrongs),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _Badges extends StatelessWidget {
-  const _Badges({required this.report, required this.text});
-
-  final LearningReport report;
-  final _ReportText text;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    return Wrap(
-      spacing: AppSpace.s4,
-      runSpacing: AppSpace.s4,
-      children: [
-        for (final badge in report.badges)
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: colors.butter,
-              borderRadius: BorderRadius.circular(AppSpace.rPill),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpace.s8,
-                vertical: AppSpace.s4,
-              ),
-              child: Text(
-                text.badge(badge),
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(fontSize: 12),
-              ),
             ),
           ),
       ],
