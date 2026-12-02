@@ -1,0 +1,5 @@
+module libiink {
+  umbrella header "iink/IINK.h"
+  export *
+  module * { export * }
+}

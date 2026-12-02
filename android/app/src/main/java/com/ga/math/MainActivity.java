@@ -29,6 +29,7 @@ public class MainActivity extends FlutterActivity {
         super.configureFlutterEngine(flutterEngine);
         new MethodChannel(flutterEngine.getDartExecutor().getBinaryMessenger(), "app.stepmath/storage")
                 .setMethodCallHandler(this::onStorageCall);
+        HandwritingBridge.attach(flutterEngine.getDartExecutor().getBinaryMessenger(), this);
     }
 
     private void onStorageCall(@NonNull MethodCall call, @NonNull MethodChannel.Result result) {

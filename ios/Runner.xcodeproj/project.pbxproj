@@ -13,6 +13,8 @@
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */; };
 		A1C0FFEE2F4A63A400263BE6 /* MyCertificate.c in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE2F4A63A400263BE5 /* MyCertificate.c */; };
+		C0FFEE4D2F4A63A40026AA03 /* HandwritingInk in Frameworks */ = {isa = PBXBuildFile; productRef = C0FFEE4D2F4A63A40026AA02 /* HandwritingInk */; };
+		C0FFEE4D2F4A63A40026AA05 /* HandwritingBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE4D2F4A63A40026AA04 /* HandwritingBridge.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
@@ -62,6 +64,7 @@
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1C0FFEE2F4A63A400263BE5 /* MyCertificate.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = MyCertificate.c; sourceTree = "<group>"; };
 		A1C0FFEE2F4A63A400263BE7 /* MyCertificate.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MyCertificate.h; sourceTree = "<group>"; };
+		C0FFEE4D2F4A63A40026AA04 /* HandwritingBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandwritingBridge.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -70,6 +73,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */,
+				C0FFEE4D2F4A63A40026AA03 /* HandwritingInk in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -129,6 +133,7 @@
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 				A1C0FFEE2F4A63A400263BE5 /* MyCertificate.c */,
 				A1C0FFEE2F4A63A400263BE7 /* MyCertificate.h */,
+				C0FFEE4D2F4A63A40026AA04 /* HandwritingBridge.swift */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -162,6 +167,7 @@
 				97C146EB1CF9000F007C117D /* Frameworks */,
 				97C146EC1CF9000F007C117D /* Resources */,
 				9705A1C41CF9048500538489 /* Embed Frameworks */,
+				C0FFEE4D2F4A63A40026AA06 /* Copy MyScript assets */,
 				3B06AD1E1E4923F5004D2608 /* Thin Binary */,
 			);
 			buildRules = (
@@ -171,6 +177,7 @@
 			name = Runner;
 			packageProductDependencies = (
 				78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */,
+				C0FFEE4D2F4A63A40026AA02 /* HandwritingInk */,
 			);
 			productName = Runner;
 			productReference = 97C146EE1CF9000F007C117D /* Runner.app */;
@@ -207,6 +214,7 @@
 			mainGroup = 97C146E51CF9000F007C117D;
 			packageReferences = (
 				781AD8BC2B33823900A9FFBB /* XCLocalSwiftPackageReference "Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage" */,
+				C0FFEE4D2F4A63A40026AA01 /* XCLocalSwiftPackageReference "myscript_runtime" */,
 			);
 			productRefGroup = 97C146EF1CF9000F007C117D /* Products */;
 			projectDirPath = "";
@@ -256,6 +264,20 @@
 			shellPath = /bin/sh;
 			shellScript = "/bin/sh \"$FLUTTER_ROOT/packages/flutter_tools/bin/xcode_backend.sh\" embed_and_thin";
 		};
+		C0FFEE4D2F4A63A40026AA06 /* Copy MyScript assets */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Copy MyScript assets";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "/bin/sh \"${SRCROOT}/copy_myscript_assets.sh\"\n";
+		};
 		9740EEB61CF901F6004384FC /* Run Script */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -290,6 +312,7 @@
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 				A1C0FFEE2F4A63A400263BE6 /* MyCertificate.c in Sources */,
+				C0FFEE4D2F4A63A40026AA05 /* HandwritingBridge.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -640,12 +663,21 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage;
 		};
+		C0FFEE4D2F4A63A40026AA01 /* XCLocalSwiftPackageReference "myscript_runtime" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = myscript_runtime;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = FlutterGeneratedPluginSwiftPackage;
+		};
+		C0FFEE4D2F4A63A40026AA02 /* HandwritingInk */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C0FFEE4D2F4A63A40026AA01 /* XCLocalSwiftPackageReference "myscript_runtime" */;
+			productName = HandwritingInk;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

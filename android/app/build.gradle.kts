@@ -31,6 +31,21 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+
+    sourceSets {
+        getByName("main") {
+            assets.srcDir("../../third_party/myscript/recognition-assets")
+        }
+    }
+
+    // MyScript reads recognition resources by seeking inside the apk.
+    androidResources {
+        noCompress += listOf("res", "conf")
+    }
+}
+
+dependencies {
+    implementation("com.myscript:iink:4.5.1")
 }
 
 flutter {
