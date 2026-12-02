@@ -37,7 +37,7 @@ class _SpeedSetupPageState extends ConsumerState<SpeedSetupPage> {
       banner: app.banner,
       leading: IconButton(
         tooltip: t.back,
-        onPressed: () => context.go(app.childMode ? '/child' : '/adult'),
+        onPressed: () => context.go('/child'),
         icon: const Icon(Icons.arrow_back),
       ),
       body: Column(
@@ -261,7 +261,7 @@ class _SpeedRunPageState extends ConsumerState<SpeedRunPage>
         view.recordType == 'daily' ||
         (view.recordType.isEmpty && isDailyPractice(view.config, view.grade));
     final roundTitle = daily ? t.dailyPractice : t.speedDrill;
-    final total = view.config.limitValue;
+    final total = view.roundCount;
     final done = view.index.clamp(0, total);
     final next = !finished && view.index + 1 < view.items.length
         ? view.items[view.index + 1].prompt

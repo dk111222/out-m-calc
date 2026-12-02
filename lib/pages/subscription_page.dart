@@ -19,7 +19,7 @@ class SubscriptionPage extends ConsumerWidget {
       title: 'Subscription',
       leading: IconButton(
         tooltip: 'Back',
-        onPressed: () => context.go(app.childMode ? '/child' : '/adult'),
+        onPressed: () => context.go('/child'),
         icon: const Icon(Icons.arrow_back),
       ),
       body: Column(
@@ -43,7 +43,7 @@ class SubscriptionPage extends ConsumerWidget {
                       showPlatformMessage(context, error);
                       return;
                     }
-                    context.go(app.childMode ? '/child' : '/adult');
+                    context.go('/child');
                   },
           ),
         ],

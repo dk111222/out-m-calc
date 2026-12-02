@@ -166,7 +166,6 @@ class _PhotoGradingPageState extends ConsumerState<PhotoGradingPage> {
 
   @override
   Widget build(BuildContext context) {
-    final app = ref.watch(appProvider);
     final photo = _gradedJpeg ?? _photo;
     final usable = _lines.where((line) => line.isCorrect != null).length;
     return PageFrame(
@@ -174,7 +173,7 @@ class _PhotoGradingPageState extends ConsumerState<PhotoGradingPage> {
       scroll: false,
       leading: IconButton(
         tooltip: 'Back',
-        onPressed: () => context.go(app.childMode ? '/child' : '/adult'),
+        onPressed: () => context.go('/child'),
         icon: const Icon(Icons.arrow_back),
       ),
       bottom: Padding(

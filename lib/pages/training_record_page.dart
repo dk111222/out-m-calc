@@ -50,7 +50,7 @@ class _TrainingRecordDetailPageState
         learner?.avatar ?? (days.isEmpty ? '' : days.first.childAvatar);
     final grade = learner == null ? '' : t.grade(learner.grade);
     final colors = AppColors.of(context);
-    void goHome() => context.go(app.childMode ? '/child' : '/adult');
+    void goHome() => context.go('/child');
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {

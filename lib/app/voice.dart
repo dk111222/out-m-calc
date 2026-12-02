@@ -7,6 +7,9 @@ import '../domain/engine.dart';
 class VoiceCue {
   AudioPlayer? _cues;
   AudioPlayer? _speech;
+  AudioPlayer? _taps;
+  Future<void>? _tapReady;
+  Future<void> _tapChain = Future<void>.value();
   FlutterTts? _tts;
   int _token = 0;
 
@@ -18,12 +21,12 @@ class VoiceCue {
   }
 
   /// Short right/wrong cue. Low latency so a brief clip is not dropped.
-  Future<void> cue(String name) async {
+  Future<void> cue(String name, {double volume = 1}) async {
     try {
       final player = _player(false);
       await player.play(
         AssetSource('audio/$name.wav'),
-        volume: 1,
+        volume: volume,
         mode: PlayerMode.lowLatency,
         ctx: AudioContext(
           android: const AudioContextAndroid(
@@ -36,6 +39,46 @@ class VoiceCue {
     } catch (_) {
       // A missing clip should not block the round.
     }
+  }
+
+  /// A light click for a number key. Loaded once, then restarted on every tap
+  /// so a short clip is not dropped and later taps still sound.
+  Future<void> tap() {
+    final next = _tapChain.then((_) => _tapOnce());
+    _tapChain = next.catchError((Object _) {});
+    return next;
+  }
+
+  Future<void> _tapOnce() async {
+    final player = _taps ??= AudioPlayer();
+    try {
+      _tapReady ??= _armTap(player);
+      await _tapReady;
+      await player.seek(Duration.zero);
+      await player.resume();
+    } catch (_) {
+      _tapReady = null;
+    }
+  }
+
+  Future<void> _armTap(AudioPlayer player) async {
+    await player.setPlayerMode(PlayerMode.mediaPlayer);
+    await player.setReleaseMode(ReleaseMode.stop);
+    await player.setAudioContext(
+      AudioContext(
+        android: const AudioContextAndroid(
+          contentType: AndroidContentType.sonification,
+          usageType: AndroidUsageType.media,
+          audioFocus: AndroidAudioFocus.none,
+        ),
+        iOS: AudioContextIOS(
+          category: AVAudioSessionCategory.playback,
+          options: const {AVAudioSessionOptions.mixWithOthers},
+        ),
+      ),
+    );
+    await player.setVolume(1);
+    await player.setSource(AssetSource('audio/tick.wav'));
   }
 
   Future<void> speak(String prompt) async {
@@ -120,5 +163,6 @@ class VoiceCue {
     _tts?.stop();
     _cues?.dispose();
     _speech?.dispose();
+    _taps?.dispose();
   }
 }

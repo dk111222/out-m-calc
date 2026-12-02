@@ -118,7 +118,7 @@ void main() {
     await tester.tap(find.text('Ava').first);
     await settle(tester);
     expect(find.text('首页'), findsOneWidget);
-    await tester.tap(find.text('速算技巧'));
+    await tester.tap(find.text('技巧'));
     await settle(tester);
     await tester.tap(find.text('凑十法'));
     await settle(tester);

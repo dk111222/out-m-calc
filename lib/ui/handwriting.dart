@@ -2,42 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../app/theme.dart';
-import '../domain/digit_ink.dart';
-import '../domain/stroke_preprocessor.dart';
 import '../l10n/copy.dart';
 
 /// Remembered for this process, so the next problem stays on the chosen mode.
 bool answerByHandwriting = false;
 
-DigitNet? _net;
-Future<void>? _opening;
-
-Future<void> _openReader() {
-  final pending = _opening;
-  if (pending != null) return pending;
-  final run = _createReader();
-  _opening = run;
-  return run;
+/// Opens the on-device recognizer. MyScript is not connected yet.
+Future<void> warmHandwriting() {
+  return Future<void>.error(StateError('MyScript is not connected'));
 }
-
-Future<void> _createReader() async {
-  try {
-    if (_net != null) return;
-    final data = await rootBundle.load('assets/models/digits.f32');
-    _net = DigitNet.fromBytes(
-      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-    );
-  } catch (_) {
-    _opening = null;
-    rethrow;
-  }
-}
-
-/// Load the bundled digit model when the calculation page opens.
-Future<void> warmHandwriting() => _openReader();
 
 class HandwritingPad extends StatefulWidget {
   const HandwritingPad({
@@ -61,19 +36,11 @@ class HandwritingPad extends StatefulWidget {
   State<HandwritingPad> createState() => _HandwritingPadState();
 }
 
-class _InkPoint {
-  const _InkPoint(this.offset, this.timestamp);
-
-  final Offset offset;
-  final int timestamp;
-}
-
 class _HandwritingPadState extends State<HandwritingPad> {
   final _canvasKey = GlobalKey();
-  final _strokes = <List<_InkPoint>>[];
+  final _strokes = <List<Offset>>[];
   Timer? _timer;
   int _generation = 0;
-  int _lastStamp = 0;
   bool _preparing = true;
   bool _failed = false;
   bool _unclear = false;
@@ -109,7 +76,7 @@ class _HandwritingPadState extends State<HandwritingPad> {
       _failed = false;
     });
     try {
-      await _openReader();
+      await warmHandwriting();
       if (!mounted) return;
       setState(() => _preparing = false);
       if (_strokes.isNotEmpty) _schedule();
@@ -127,52 +94,11 @@ class _HandwritingPadState extends State<HandwritingPad> {
     _timer = Timer(const Duration(milliseconds: 450), _recognize);
   }
 
-  int _stamp() {
-    final now = DateTime.now().microsecondsSinceEpoch;
-    final stamp = now > _lastStamp ? now : _lastStamp + 1;
-    _lastStamp = stamp;
-    return stamp;
-  }
-
   Future<void> _recognize() async {
     if (_strokes.isEmpty) return;
     final generation = _generation;
-    final rawStrokes = [
-      for (final stroke in _strokes)
-        if (stroke.isNotEmpty)
-          [
-            for (final point in stroke)
-              StrokePoint(point.offset.dx, point.offset.dy, point.timestamp),
-          ],
-    ];
-    // Specks never reach the reader. The pad still paints the raw ink.
-    final processed = StrokePreprocessor.process(rawStrokes);
-    if (processed.isEmpty) {
-      if (!mounted || generation != _generation) return;
-      setState(() => _unclear = true);
-      return;
-    }
-    final strokes = [
-      for (final stroke in processed)
-        [for (final point in stroke) InkPoint(point.x, point.y)],
-    ];
-    try {
-      await _openReader();
-      if (!mounted || generation != _generation) return;
-      final net = _net;
-      if (net == null) return;
-      final answer = recognizeInk(strokes, net);
-      if (!mounted || generation != _generation) return;
-      if (answer == null) {
-        setState(() => _unclear = true);
-        return;
-      }
-      setState(() => _unclear = false);
-      widget.onReplace(answer);
-    } catch (_) {
-      if (!mounted || generation != _generation) return;
-      setState(() => _unclear = true);
-    }
+    if (!mounted || generation != _generation) return;
+    setState(() => _unclear = true);
   }
 
   void _start(Offset position) {
@@ -181,14 +107,14 @@ class _HandwritingPadState extends State<HandwritingPad> {
     _timer?.cancel();
     setState(() {
       _unclear = false;
-      _strokes.add([_InkPoint(position, _stamp())]);
+      _strokes.add([position]);
     });
   }
 
   void _move(Offset position) {
     if (!widget.enabled || _strokes.isEmpty) return;
     setState(() {
-      _strokes.last.add(_InkPoint(position, _stamp()));
+      _strokes.last.add(position);
     });
   }
 
@@ -252,10 +178,7 @@ class _HandwritingPadState extends State<HandwritingPad> {
                         ),
                       },
                       child: CustomPaint(
-                        painter: _InkPainter([
-                          for (final stroke in _strokes)
-                            [for (final point in stroke) point.offset],
-                        ], colors.text),
+                        painter: _InkPainter(_strokes, colors.text),
                       ),
                     ),
                     if (note != null)

@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'core.dart';
+import 'digit_drill.dart';
 import 'engine.dart';
 import 'training_record.dart';
 
@@ -546,6 +547,9 @@ class SpeedView {
     this.answers = const [],
     this.recordType = '',
     this.logId = '',
+    this.level = 0,
+    this.correctStreak = 0,
+    this.wrongStreak = 0,
   });
 
   final String learnerId;
@@ -579,8 +583,19 @@ class SpeedView {
   /// Stable id for this round's practice-log row, including a partial one.
   final String logId;
 
+  /// Band inside the current digit mode. A streak never changes the mode.
+  final int level;
+  final int correctStreak;
+  final int wrongStreak;
+
+  int get roundCount {
+    if (config.limitMode != 'count') return config.limitValue;
+    if (items.isEmpty) return config.limitValue;
+    return min(config.limitValue, items.length);
+  }
+
   int get problemsLeft =>
-      config.limitMode == 'count' ? max(0, config.limitValue - answered) : 0;
+      config.limitMode == 'count' ? max(0, roundCount - answered) : 0;
 
   bool get warning => config.limitMode == 'time'
       ? remainingMs <= 30000
@@ -593,6 +608,7 @@ class SpeedView {
     required List<Problem> items,
     required int previousBest,
     String recordType = 'speed',
+    int level = 0,
   }) {
     return SpeedView(
       learnerId: learnerId,
@@ -613,6 +629,7 @@ class SpeedView {
       previousBest: previousBest,
       recordType: recordType,
       logId: newId(),
+      level: level,
     );
   }
 
@@ -636,6 +653,9 @@ class SpeedView {
     List<RoundMiss>? misses,
     List<TrainingQuestion>? answers,
     String? logId,
+    int? level,
+    int? correctStreak,
+    int? wrongStreak,
   }) {
     return SpeedView(
       learnerId: learnerId,
@@ -661,6 +681,9 @@ class SpeedView {
       answers: answers ?? this.answers,
       recordType: recordType,
       logId: logId ?? this.logId,
+      level: level ?? this.level,
+      correctStreak: correctStreak ?? this.correctStreak,
+      wrongStreak: wrongStreak ?? this.wrongStreak,
     );
   }
 
@@ -688,6 +711,9 @@ class SpeedView {
     'answers': answers.map((item) => item.toJson()).toList(),
     'recordType': recordType,
     'logId': logId,
+    'level': level,
+    'correctStreak': correctStreak,
+    'wrongStreak': wrongStreak,
   };
 
   factory SpeedView.fromJson(Map<String, dynamic> json) {
@@ -719,6 +745,9 @@ class SpeedView {
       answers: TrainingQuestion.listFrom(json['answers']),
       recordType: json['recordType'] as String? ?? '',
       logId: _keptLogId(json['logId']),
+      level: json['level'] as int? ?? 0,
+      correctStreak: json['correctStreak'] as int? ?? 0,
+      wrongStreak: json['wrongStreak'] as int? ?? 0,
     );
   }
 }
@@ -742,7 +771,51 @@ class SpeedEffect {
   final bool finished;
 }
 
+bool _plainSpeed(Problem item) {
+  return item.trickId.startsWith('speed:') &&
+      plainDigitOperation(item.prompt) != null;
+}
+
+List<Problem> retargetDigitTail(
+  SpeedView view,
+  int start,
+  int level,
+  Random rng,
+) {
+  final daily =
+      view.recordType == 'daily' ||
+      (view.recordType.isEmpty && isDailyPractice(view.config, view.grade));
+  final items = [...view.items];
+  final used = <String>{};
+  for (var i = 0; i < items.length; i++) {
+    final replacing = i >= start && (!daily || _plainSpeed(items[i]));
+    if (replacing) continue;
+    final key = plainDigitKey(items[i].prompt);
+    if (key != null) used.add(key);
+  }
+  for (var i = max(0, start); i < items.length; i++) {
+    if (daily && !_plainSpeed(items[i])) continue;
+    final operation = daily ? plainDigitOperation(items[i].prompt) : null;
+    final before = used.length;
+    final problem = nextDigitProblem(
+      view.config,
+      view.grade,
+      rng,
+      level: level,
+      used: used,
+      operation: operation,
+    );
+    if (used.length == before) {
+      if (!daily) return items.sublist(0, i);
+      continue;
+    }
+    items[i] = problem;
+  }
+  return items;
+}
+
 bool speedEnded(SpeedView view) {
+  if (view.items.isNotEmpty && view.answered >= view.items.length) return true;
   final limit = view.config.limitMode == 'count' ? view.config.limitValue : 10;
   return view.answered >= limit;
 }
@@ -850,11 +923,26 @@ SpeedEffect speedReveal(SpeedView view, Random rng) {
   if (!view.active || view.done) return SpeedEffect(view);
   var next = view.copy(locked: false, clearMark: true);
   if (next.current == null && next.config.limitMode == 'time') {
-    final more = List.generate(
-      10,
-      (_) => nextSpeedProblem(next.config, next.grade, rng),
-    );
-    next = next.copy(items: [...next.items, ...more]);
+    final used = <String>{};
+    for (final item in next.items) {
+      final key = plainDigitKey(item.prompt);
+      if (key != null) used.add(key);
+    }
+    final drill = digitDrillApplies(next.config, next.grade);
+    final more = <Problem>[];
+    for (var i = 0; i < 10; i++) {
+      final before = used.length;
+      final problem = nextSpeedProblem(
+        next.config,
+        next.grade,
+        rng,
+        level: next.level,
+        used: drill ? used : null,
+      );
+      if (drill && used.length == before) break;
+      more.add(problem);
+    }
+    if (more.isNotEmpty) next = next.copy(items: [...next.items, ...more]);
   }
   return SpeedEffect(next);
 }

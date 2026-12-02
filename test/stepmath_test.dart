@@ -26,7 +26,6 @@ import 'package:stepmath/data/hive_store.dart';
 import 'package:stepmath/domain/catalog.dart';
 import 'package:stepmath/domain/scan.dart';
 import 'package:stepmath/domain/core.dart';
-import 'package:stepmath/domain/digit_ink.dart';
 import 'package:stepmath/domain/engine.dart';
 import 'package:stepmath/domain/learning_report.dart';
 import 'package:stepmath/domain/machines.dart';
@@ -121,144 +120,6 @@ void main() {
     expect(readHandAnswer('-1/2'), '-1/2');
     expect(pickInkAnswer(['-1/2']), '-1/2');
     expect(pickInkAnswer(['hello', '12']), '12');
-    List<InkPoint> stroke(double x0, double y0, double x1, double y1) {
-      return [InkPoint(x0, y0), InkPoint(x1, y1)];
-    }
-
-    expect(
-      segmentInk([
-        stroke(8, 40, 40, 41),
-        stroke(58, 10, 60, 72),
-        stroke(100, 12, 102, 70),
-      ]).map((glyph) => glyph.kind),
-      [InkKind.minus, InkKind.digit, InkKind.digit],
-    );
-    expect(
-      segmentInk([
-        stroke(10, 8, 12, 70),
-        [InkPoint(30, 62), InkPoint(33, 65)],
-        stroke(48, 8, 50, 70),
-      ]).map((glyph) => glyph.kind),
-      [InkKind.digit, InkKind.dot, InkKind.digit],
-    );
-    expect(
-      segmentInk([
-        stroke(10, 8, 14, 72),
-        stroke(24, 8, 52, 74),
-        stroke(66, 8, 70, 72),
-      ]).map((glyph) => glyph.kind),
-      [InkKind.digit, InkKind.slash, InkKind.digit],
-    );
-    expect(
-      segmentInk([
-        stroke(30, 6, 34, 26),
-        stroke(16, 40, 54, 42),
-        stroke(30, 56, 34, 80),
-      ]).map((glyph) => glyph.kind),
-      [InkKind.digit, InkKind.slash, InkKind.digit],
-    );
-    expect(
-      segmentInk([
-        stroke(40, 8, 42, 78),
-        stroke(12, 40, 50, 42),
-        stroke(14, 40, 40, 10),
-      ]),
-      hasLength(1),
-    );
-    expect(
-      segmentInk([
-        stroke(12, 8, 16, 80),
-        stroke(36, 12, 70, 14),
-        stroke(70, 14, 72, 70),
-        stroke(72, 70, 34, 74),
-        stroke(34, 74, 32, 16),
-      ]).where((glyph) => glyph.kind == InkKind.digit),
-      hasLength(2),
-    );
-    final net = DigitNet.fromBytes(
-      File('assets/models/digits.f32').readAsBytesSync(),
-    );
-    final zero = [
-      for (var i = 0; i <= 40; i++)
-        InkPoint(
-          50 + 32 * cos(2 * pi * i / 40),
-          50 + 42 * sin(2 * pi * i / 40),
-        ),
-    ];
-    expect(recognizeInk([zero], net), '0');
-    expect(
-      recognizeInk([stroke(50, 8, 50, 92), stroke(34, 22, 50, 8)], net),
-      '1',
-    );
-    final one = [stroke(50, 8, 50, 92), stroke(34, 22, 50, 8)];
-    expect(recognizeInk([stroke(2, 48, 32, 49), ...one], net), '-1');
-    expect(
-      recognizeInk([
-        ...one,
-        [InkPoint(78, 78), InkPoint(82, 82)],
-        [for (final point in zero) InkPoint(point.x + 70, point.y)],
-      ], net),
-      '1.0',
-    );
-    expect(
-      recognizeInk([
-        zero,
-        stroke(96, 12, 128, 88),
-        ...one.map(
-          (stroke) => [
-            for (final point in stroke) InkPoint(point.x + 110, point.y),
-          ],
-        ),
-      ], net),
-      '0/1',
-    );
-    expect(
-      decodeInk([
-        stroke(8, 40, 40, 41),
-        stroke(58, 10, 60, 72),
-        stroke(100, 12, 102, 70),
-      ], (_) => const DigitScore(1, 0.95)),
-      '-11',
-    );
-    expect(
-      decodeInk([
-        stroke(10, 8, 12, 70),
-        [InkPoint(30, 62), InkPoint(33, 65)],
-        stroke(48, 8, 50, 70),
-      ], (_) => const DigitScore(1, 0.95)),
-      '1.1',
-    );
-    expect(
-      decodeInk([
-        stroke(10, 8, 14, 72),
-        stroke(24, 8, 52, 74),
-        stroke(66, 8, 70, 72),
-      ], (_) => const DigitScore(1, 0.95)),
-      '1/1',
-    );
-    expect(
-      decodeInk([
-        stroke(30, 6, 34, 26),
-        stroke(16, 40, 54, 42),
-        stroke(30, 56, 34, 80),
-      ], (_) => const DigitScore(1, 0.95)),
-      '1/1',
-    );
-    expect(
-      decodeInk([
-        stroke(40, 8, 42, 78),
-        stroke(12, 40, 50, 42),
-        stroke(14, 40, 40, 10),
-      ], (_) => const DigitScore(4, 0.8)),
-      '4',
-    );
-    expect(
-      decodeInk([
-        [InkPoint(20, 62), InkPoint(23, 65)],
-        stroke(48, 8, 50, 70),
-      ], (_) => const DigitScore(5, 0.9)),
-      '0.5',
-    );
     expect(pickInkAnswer(['.']), isNull);
     final view = PracticeView.start(
       learnerId: 'a',
@@ -1043,8 +904,8 @@ void main() {
     final handwriting = find.bySemanticsLabel('Switch to handwriting input');
     expect(number, findsOneWidget);
     expect(handwriting, findsOneWidget);
-    expect(tester.getSize(number), const Size(72, 72));
-    expect(tester.getSize(handwriting), const Size(72, 72));
+    expect(tester.getSize(number), const Size(36, 36));
+    expect(tester.getSize(handwriting), const Size(36, 36));
     final numberBox = tester.getRect(number);
     final handwritingBox = tester.getRect(handwriting);
     expect(handwritingBox.left - numberBox.right, 16);
@@ -1055,29 +916,21 @@ void main() {
     final handwritingMaterial = tester.widget<Material>(
       find.descendant(of: handwriting, matching: find.byType(Material)),
     );
-    expect(numberMaterial.color, const Color(0xFF7FD8C0));
+    expect(numberMaterial.type, MaterialType.transparency);
     expect(numberMaterial.elevation, 0);
-    final numberShape = numberMaterial.shape! as RoundedRectangleBorder;
-    expect(numberShape.borderRadius, BorderRadius.circular(20));
-    expect(numberShape.side, BorderSide.none);
-    expect(handwritingMaterial.color, const Color(0xFFF7F1E8));
-    final handwritingShape =
-        handwritingMaterial.shape! as RoundedRectangleBorder;
-    expect(handwritingShape.borderRadius, BorderRadius.circular(20));
-    expect(
-      handwritingShape.side,
-      const BorderSide(color: Color(0xFFE9E1D7), width: 1.5),
-    );
+    expect(numberMaterial.shape, isNull);
+    expect(handwritingMaterial.type, MaterialType.transparency);
+    expect(handwritingMaterial.shape, isNull);
     final numberStyle = DefaultTextStyle.of(
       tester.element(find.text('123')),
     ).style;
-    expect(numberStyle.fontSize, 22);
+    expect(numberStyle.fontSize, 16);
     expect(numberStyle.fontWeight, FontWeight.w600);
-    expect(numberStyle.color, Colors.white);
-    expect(tester.widget<Icon>(find.byIcon(Icons.draw)).size, 32);
+    expect(numberStyle.color, const Color(0xFF3E9B78));
+    expect(tester.widget<Icon>(find.byIcon(Icons.draw)).size, 20);
     expect(
       IconTheme.of(tester.element(find.byIcon(Icons.draw))).color,
-      const Color(0xFF8A7F73),
+      const Color(0xFF8A7566),
     );
     expect(find.byIcon(Icons.backspace_outlined), findsOneWidget);
     semantics.dispose();
@@ -2874,9 +2727,9 @@ void main() {
   test('speed card names the grade and shows its examples', () {
     expect(speedPracticeDetail(speedDefault('K'), 'K'), '10 以内的加法和减法');
     expect(speedPracticeDetail(speedDefault('1'), '1'), '20 以内的加法和减法');
-    expect(speedPracticeDetail(speedDefault('2'), '2'), '100 以内的两位数加法和减法');
+    expect(speedPracticeDetail(speedDefault('2'), '2'), '2 位数加法和减法');
     expect(speedPracticeDetail(speedDefault('3'), '3'), '100 以内的乘法口诀和除法');
-    expect(speedPracticeDetail(speedDefault('4'), '4'), '两位数乘一位数，以及两位数以内的除法');
+    expect(speedPracticeDetail(speedDefault('4'), '4'), '2 位数乘法和除法');
     expect(
       speedPracticeDetail(speedDefault('5'), '5'),
       '10%、5%、1%，一位小数，分母是 2、5、10 的分数',
@@ -3007,8 +2860,12 @@ void main() {
       final problem = nextSpeedProblem(wide, '1', Random(i));
       final match = RegExp(r'^(\d+) \+ (\d+)$').firstMatch(problem.prompt);
       expect(match, isNotNull, reason: problem.prompt);
-      expect(width(int.parse(match!.group(1)!)), 3);
-      expect(width(int.parse(match.group(2)!)), 3);
+      final left = int.parse(match!.group(1)!);
+      final right = int.parse(match.group(2)!);
+      expect(max(width(left), width(right)), 3);
+      expect(min(width(left), width(right)), inInclusiveRange(2, 3));
+      expect(left + right, lessThanOrEqualTo(2000));
+      expect(problem.finalAnswer, '${left + right}');
     }
 
     final narrow = speedDefault(
@@ -3032,8 +2889,12 @@ void main() {
       final problem = nextSpeedProblem(factors, '4', Random(i));
       final match = RegExp(r'^(\d+) × (\d+)$').firstMatch(problem.prompt);
       expect(match, isNotNull, reason: problem.prompt);
-      expect(width(int.parse(match!.group(1)!)), inInclusiveRange(2, 3));
-      expect(width(int.parse(match.group(2)!)), inInclusiveRange(2, 3));
+      final left = int.parse(match!.group(1)!);
+      final right = int.parse(match.group(2)!);
+      expect(max(width(left), width(right)), 3);
+      expect(min(width(left), width(right)), 2);
+      expect(width(left * right), lessThanOrEqualTo(5));
+      expect(problem.finalAnswer, '${left * right}');
     }
 
     final division = speedDefault(
@@ -3049,6 +2910,8 @@ void main() {
       expect(width(divisor), 2);
       expect(divisor, greaterThan(0));
       expect(dividend % divisor, 0);
+      expect(width(dividend ~/ divisor), 1);
+      expect(problem.finalAnswer, '${dividend ~/ divisor}');
     }
   });
 

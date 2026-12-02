@@ -640,6 +640,63 @@ SpeedConfig dailyPractice(String grade) {
   return speedDefault(grade).copyWith(limitMode: 'count', limitValue: 20);
 }
 
+/// Difficulty carried from one finished daily or speed round to the next.
+class PracticeLevel {
+  const PracticeLevel({
+    this.level = 0,
+    this.perfectStreak = 0,
+    this.lowStreak = 0,
+  });
+
+  final int level;
+  final int perfectStreak;
+  final int lowStreak;
+
+  /// Three perfect rounds raise the next round by one. Two rounds under
+  /// 50% lower it. Anything in between breaks both streaks.
+  PracticeLevel afterRound({required int correct, required int answered}) {
+    if (answered <= 0) return this;
+    final perfect = correct >= answered;
+    final low = correct * 2 < answered;
+    var nextPerfect = perfect ? perfectStreak + 1 : 0;
+    var nextLow = low ? lowStreak + 1 : 0;
+    var nextLevel = level;
+    if (nextPerfect >= 3) {
+      nextLevel = min(3, nextLevel + 1);
+      nextPerfect = 0;
+    } else if (nextLow >= 2) {
+      nextLevel = max(0, nextLevel - 1);
+      nextLow = 0;
+    }
+    return PracticeLevel(
+      level: nextLevel,
+      perfectStreak: nextPerfect,
+      lowStreak: nextLow,
+    );
+  }
+
+  Map<String, Object> toJson() => {
+    'level': level,
+    'perfectStreak': perfectStreak,
+    'lowStreak': lowStreak,
+  };
+
+  factory PracticeLevel.fromJson(Map<String, dynamic> json) {
+    return PracticeLevel(
+      level: (json['level'] as int? ?? 0).clamp(0, 3),
+      perfectStreak: json['perfectStreak'] as int? ?? 0,
+      lowStreak: json['lowStreak'] as int? ?? 0,
+    );
+  }
+}
+
+/// Daily practice and speed drill each keep their own level.
+String? practiceLevelTrack(String recordType) {
+  if (recordType == 'daily') return 'daily';
+  if (recordType == 'speed' || recordType.isEmpty) return 'speed';
+  return null;
+}
+
 bool isDailyPractice(SpeedConfig config, String grade) {
   final daily = dailyPractice(grade);
   return config.operation == daily.operation &&

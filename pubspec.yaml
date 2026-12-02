@@ -77,7 +77,7 @@ flutter:
 
   assets:
     - assets/tricks/catalog.json
-    - assets/models/digits.f32
+    - assets/drills/digit_drill.json
     - assets/audio/
     - assets/fonts/
     - assets/avatars/sprout.jpg

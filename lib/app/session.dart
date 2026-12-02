@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import '../domain/catalog.dart';
 import '../domain/core.dart';
+import '../domain/digit_drill.dart';
 import '../domain/engine.dart';
 import '../domain/machines.dart';
 import '../domain/store.dart';
@@ -42,6 +43,7 @@ class AppController extends ChangeNotifier {
   Copy get copy => Copy(settings.language);
   List<Learner> learners = [];
   Map<String, SpeedConfig> speedSetups = {};
+  Map<String, PracticeLevel> practiceLevels = {};
   SessionSnapshot? snapshot;
   DailyPracticeTally _finishedDaily = const DailyPracticeTally();
   int _dailyStars = 0;
@@ -99,10 +101,7 @@ class AppController extends ChangeNotifier {
   }
 
   /// The practice home for someone who is already signed in.
-  String homeLocation() {
-    if (learners.isEmpty || childMode) return '/child';
-    return '/adult';
-  }
+  String homeLocation() => '/child';
 
   String openLocation() {
     if (!ready || bootError != null) return '/loading';
@@ -162,7 +161,7 @@ class AppController extends ChangeNotifier {
     if (childMode) {
       return _routeOpen(loc, childOk) ? null : '/child';
     }
-    if (loc == '/loading' || loc == '/start') return '/adult';
+    if (loc == '/adult' || loc == '/loading' || loc == '/start') return '/child';
     return null;
   }
 
@@ -182,6 +181,7 @@ class AppController extends ChangeNotifier {
         activeLearnerId = learners.isEmpty ? null : learners.first.id;
       }
       await _loadSpeedSetups();
+      await _loadPracticeLevels();
       await _roll();
       // Enter the child session once, then load the open round a single time.
       if (activeLearnerId != null) {
@@ -205,6 +205,40 @@ class AppController extends ChangeNotifier {
       if (saved != null) next[learner.id] = saved;
     }
     speedSetups = next;
+  }
+
+  Future<void> _loadPracticeLevels() async {
+    final next = <String, PracticeLevel>{};
+    for (final learner in learners) {
+      for (final track in const ['daily', 'speed']) {
+        final saved = await store.readPracticeLevel(learner.id, track);
+        if (saved.level != 0 || saved.perfectStreak != 0 || saved.lowStreak != 0) {
+          next['${learner.id}:$track'] = saved;
+        }
+      }
+    }
+    practiceLevels = next;
+  }
+
+  PracticeLevel practiceLevelFor(String learnerId, String track) {
+    return practiceLevels['$learnerId:$track'] ?? const PracticeLevel();
+  }
+
+  /// Saves the level the next daily or speed round should start at.
+  Future<void> advancePracticeLevel(SpeedView done) async {
+    final track = practiceLevelTrack(done.recordType);
+    if (track == null) return;
+    final next = practiceLevelFor(done.learnerId, track).afterRound(
+      correct: done.correct,
+      answered: done.answered,
+    );
+    practiceLevels = {...practiceLevels, '${done.learnerId}:$track': next};
+    try {
+      await store.savePracticeLevel(done.learnerId, track, next);
+      banner = null;
+    } catch (_) {
+      banner = copy.couldNotSave;
+    }
   }
 
   /// The speed card for this child. A first visit uses the grade default.
@@ -808,6 +842,7 @@ class AppController extends ChangeNotifier {
     settings = await store.readSettings();
     learners = [];
     speedSetups = {};
+    practiceLevels = {};
     snapshot = null;
     _finishedDaily = const DailyPracticeTally();
     _dailyStars = 0;
@@ -833,6 +868,7 @@ class AppController extends ChangeNotifier {
     }
     try {
       await store.clearLearningRecords();
+      practiceLevels = {};
       learners = await store.readLearners();
     } finally {
       if (wasChild) {
@@ -874,6 +910,8 @@ class AppController extends ChangeNotifier {
     }
     learners = await store.readLearners();
     speedSetups.remove(id);
+    practiceLevels.remove('$id:daily');
+    practiceLevels.remove('$id:speed');
     if (learners.every((learner) => learner.id != activeLearnerId)) {
       activeLearnerId = learners.isEmpty ? null : learners.first.id;
     }
@@ -1427,6 +1465,12 @@ void cueAnswer(AppController app, String? mark) {
   unawaited(app.voice.cue(mark!));
 }
 
+/// A short click for a number key. Follows the sound-effects switch.
+void cueKey(AppController app) {
+  if (!app.settings.soundEnabled) return;
+  unawaited(app.voice.tap());
+}
+
 class PracticeController extends ChangeNotifier {
   PracticeController(this.app);
 
@@ -1770,6 +1814,7 @@ class SpeedController extends ChangeNotifier {
   int _bankedMs = 0;
   bool reportDue = false;
   bool _logged = false;
+  bool _leveled = false;
   final Random _rng = Random();
 
   Future<void> start(SpeedConfig config, {String recordType = 'speed'}) async {
@@ -1778,15 +1823,50 @@ class SpeedController extends ChangeNotifier {
     final counted = config.limitMode == 'time'
         ? config.copyWith(limitMode: 'count', limitValue: 20)
         : config;
-    final items = switch ((recordType, canonicalGrade(learner.grade))) {
+    final track = practiceLevelTrack(recordType);
+    final practice = track == null
+        ? const PracticeLevel()
+        : app.practiceLevelFor(learner.id, track);
+    var items = switch ((recordType, canonicalGrade(learner.grade))) {
       ('daily', 'K') => buildKindergartenDaily(_rng),
       ('daily', '1') => buildGradeOneDaily(_rng),
       ('daily', '2') => buildGradeTwoDaily(_rng),
       ('daily', '3') => buildGradeThreeDaily(_rng),
       ('daily', '4') => buildGradeFourDaily(_rng),
       ('daily', '5') => buildGradeFiveDaily(_rng),
-      _ => buildSpeedQueue(counted, learner.grade, _rng),
+      _ => buildSpeedQueue(
+        counted,
+        learner.grade,
+        _rng,
+        level: practice.level,
+      ),
     };
+    if (recordType == 'daily' &&
+        practice.level > 0 &&
+        digitDrillApplies(counted, learner.grade)) {
+      items = retargetDigitTail(
+        SpeedView.start(
+          learnerId: learner.id,
+          grade: learner.grade,
+          config: counted,
+          items: items,
+          previousBest: 0,
+          recordType: 'daily',
+          level: practice.level,
+        ),
+        0,
+        practice.level,
+        _rng,
+      );
+    }
+    if (digitDrillApplies(counted, learner.grade) &&
+        counted.limitMode == 'count' &&
+        items.length * 10 < counted.limitValue * 8) {
+      app.banner = app.copy.pick(
+        '可提高题量或调大位数模式',
+        'Try a larger count, or a bigger digit mode.',
+      );
+    }
     final best = await app.bestFor(learner.id, counted);
     view = SpeedView.start(
       learnerId: learner.id,
@@ -1795,8 +1875,10 @@ class SpeedController extends ChangeNotifier {
       items: items,
       previousBest: best,
       recordType: recordType,
+      level: practice.level,
     );
     _logged = false;
+    _leveled = false;
     _bankedMs = 0;
     _clockAt = DateTime.now();
     reportDue = false;
@@ -1824,6 +1906,7 @@ class SpeedController extends ChangeNotifier {
       jsonDecode(snapshot.payload) as Map<String, dynamic>,
     );
     _logged = false;
+    _leveled = false;
     _bankedMs = view?.elapsedMs ?? 0;
     _clockAt = view != null && !view!.paused && !view!.done
         ? DateTime.now()
@@ -1955,6 +2038,10 @@ class SpeedController extends ChangeNotifier {
     notifyListeners();
     try {
       await app.finishSpeed(view!, durationMs: _bankedMs);
+      if (!_leveled) {
+        await app.advancePracticeLevel(view!);
+        _leveled = true;
+      }
     } catch (_) {
       app.banner = app.copy.couldNotSave;
       app.notifyListeners();

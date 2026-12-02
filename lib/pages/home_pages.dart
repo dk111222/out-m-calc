@@ -466,183 +466,6 @@ class _GradeChoice extends StatelessWidget {
   }
 }
 
-class AdultHomePage extends ConsumerWidget {
-  const AdultHomePage({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final app = ref.watch(appProvider);
-    final t = Copy.of(context);
-    return PageFrame(
-      title: t.learners,
-      banner: app.banner,
-      actions: [
-        IconButton(
-          tooltip: t.settings,
-          onPressed: () => context.go('/settings'),
-          icon: const Icon(Icons.settings),
-        ),
-      ],
-      body: app.learners.isEmpty
-          ? _empty(context)
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final learner in app.learners)
-                  _LearnerRow(learner: learner),
-                AppButton(
-                  label: t.addLearner,
-                  onPressed: () => context.go('/learner/new'),
-                ),
-                const SizedBox(height: AppSpace.s12),
-                AppButton(
-                  label: t.tryAsGuest,
-                  secondary: true,
-                  onPressed: () => context.go('/learner/new?guest=1'),
-                ),
-              ],
-            ),
-    );
-  }
-
-  Widget _empty(BuildContext context) {
-    final t = Copy.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          t.addLearnerToStart,
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
-        const SizedBox(height: AppSpace.s16),
-        AppButton(
-          label: t.addLearner,
-          onPressed: () => context.go('/learner/new'),
-        ),
-      ],
-    );
-  }
-}
-
-class LearnerHub extends ConsumerWidget {
-  const LearnerHub({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final app = ref.watch(appProvider);
-    final t = Copy.of(context);
-    final empty = app.learners.isEmpty;
-    final signedIn = app.settings.signedIn;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                t.learners,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            ),
-            if (signedIn)
-              TextButton(
-                onPressed: () => openLearnerForm(context, guest: false),
-                child: Text(t.addLearner),
-              ),
-          ],
-        ),
-        const SizedBox(height: AppSpace.s8),
-        if (empty)
-          Text(
-            signedIn ? t.addLearnerFirst : t.signInToAddLearner,
-            style: Theme.of(context).textTheme.bodyMedium,
-          )
-        else
-          for (final learner in app.learners) _LearnerRow(learner: learner),
-        if (!signedIn && !empty) ...[
-          const SizedBox(height: AppSpace.s8),
-          Text(
-            t.signInToAddLearner,
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-void openLearnerForm(BuildContext context, {required bool guest}) {
-  context.go(guest ? '/learner/new?guest=1' : '/learner/new');
-}
-
-Future<void> _openLearner(
-  BuildContext context,
-  WidgetRef ref,
-  String loc,
-) async {
-  final app = ref.read(appProvider);
-  final learnerId = loc.split('/').last.split('?').first;
-  final id = loc.contains('learner=')
-      ? Uri.parse(loc).queryParameters['learner']
-      : learnerId;
-  if (app.childMode && id != null && app.activeLearnerId != id) {
-    await app.enterChild(id);
-  }
-  if (context.mounted) context.go(loc);
-}
-
-class _LearnerRow extends ConsumerWidget {
-  const _LearnerRow({required this.learner});
-
-  final Learner learner;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final app = ref.watch(appProvider);
-    final t = Copy.of(context);
-    final guest = learner.isGuest ? '${t.guest} · ' : '';
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpace.s16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TrickCard(
-            leading: ChildAvatar(id: learner.avatar, size: 48),
-            title: learner.displayName,
-            caption:
-                '$guest${t.grade(learner.grade)} · ${t.dayStreak(learner.streakCount)}',
-            captionStyle: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(fontSize: 12),
-            onPressed: () async {
-              await app.enterChild(learner.id);
-              if (context.mounted) context.go('/child');
-            },
-          ),
-          Wrap(
-            spacing: AppSpace.s8,
-            runSpacing: AppSpace.s8,
-            children: [
-              OutlinedButton(
-                onPressed: () =>
-                    _openLearner(context, ref, '/report/${learner.id}'),
-                child: Text(t.report),
-              ),
-              OutlinedButton(
-                onPressed: () =>
-                    _openLearner(context, ref, '/tricks?learner=${learner.id}'),
-                child: Text(t.trickLibrary),
-              ),
-              HomeChildPhotoGradeButton(learnerId: learner.id),
-            ],
-          ),
-          const SizedBox(height: AppSpace.s16),
-        ],
-      ),
-    );
-  }
-}
-
 class ChildHomePage extends ConsumerWidget {
   const ChildHomePage({super.key});
 
@@ -708,7 +531,6 @@ class ChildHomePage extends ConsumerWidget {
                   title: t.mathTricks,
                   color: colors.butter,
                   icon: Icons.auto_awesome_outlined,
-                  onPressed: () => context.go('/tricks'),
                 ),
                 for (final trick in mine)
                   _PracticeRow(
@@ -727,7 +549,6 @@ class ChildHomePage extends ConsumerWidget {
                   title: t.facts,
                   color: const Color(0xFFE7F3EA),
                   icon: Icons.calculate_outlined,
-                  onPressed: () => context.go('/tricks?tab=facts'),
                 ),
                 for (final drill in drills)
                   _PracticeRow(
@@ -1103,7 +924,7 @@ class _DailyPracticeCard extends StatelessWidget {
                 children: [
                   Icon(
                     Icons.calendar_today_outlined,
-                    size: 20,
+                    size: 16,
                     color: colors.text,
                   ),
                   const SizedBox(width: AppSpace.s8),
@@ -1166,7 +987,7 @@ class _DailyStars extends StatelessWidget {
           for (var i = 0; i < 3; i++)
             Icon(
               i < earned ? Icons.star_rounded : Icons.star_outline_rounded,
-              size: 28,
+              size: 18,
               color: _homeFlame,
             ),
         ],
@@ -1182,7 +1003,7 @@ class _DailyDash extends StatelessWidget {
   Widget build(BuildContext context) {
     return SizedBox(
       width: 8,
-      height: 40,
+      height: 28,
       child: CustomPaint(
         painter: _DailyDashPainter(AppColors.of(context).textMuted),
       ),
@@ -1230,13 +1051,13 @@ class _DailyFigure extends StatelessWidget {
     final colors = AppColors.of(context);
     return Column(
       children: [
-        Icon(icon, size: 18, color: colors.textMuted),
+        Icon(icon, size: 16, color: colors.textMuted),
         const SizedBox(height: AppSpace.s4),
         FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
             value,
-            style: theme.textTheme.headlineSmall?.copyWith(
+            style: theme.textTheme.bodyMedium?.copyWith(
               color: colors.text,
               fontWeight: FontWeight.w700,
             ),
@@ -1280,48 +1101,38 @@ class _TrainingCard extends StatelessWidget {
 }
 
 class _SectionLabel extends StatelessWidget {
-  const _SectionLabel({
-    required this.title,
-    required this.onPressed,
-    this.color,
-    this.icon,
-  });
+  const _SectionLabel({required this.title, this.color, this.icon});
 
   final String title;
-  final VoidCallback onPressed;
   final Color? color;
   final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
-    return Material(
+    return ColoredBox(
       color: color ?? colors.sunken,
-      child: InkWell(
-        onTap: onPressed,
-        child: Container(
-          height: AppSpace.header,
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.s16),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: colors.border)),
-          ),
-          child: Row(
-            children: [
-              if (icon != null) ...[
-                Icon(icon, size: 20, color: colors.text),
-                const SizedBox(width: AppSpace.s8),
-              ],
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-              Icon(Icons.chevron_right_rounded, color: colors.textMuted),
+      child: Container(
+        height: AppSpace.header,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.s16),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: colors.border)),
+        ),
+        child: Row(
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 18, color: colors.text),
+              const SizedBox(width: AppSpace.s8),
             ],
-          ),
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1469,16 +1280,15 @@ class _SpeedHomeCardState extends State<SpeedHomeCard> {
                       style: theme.textTheme.titleMedium,
                     ),
                   ),
-                  TextButton.icon(
-                    style: TextButton.styleFrom(
+                  IconButton(
+                    tooltip: t.settings,
+                    style: IconButton.styleFrom(
                       foregroundColor: colors.text,
                       minimumSize: const Size(
                         AppSpace.minTarget,
                         AppSpace.minTarget,
                       ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpace.s8,
-                      ),
+                      padding: const EdgeInsets.all(AppSpace.s16),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                     onPressed: () async {
@@ -1493,7 +1303,6 @@ class _SpeedHomeCardState extends State<SpeedHomeCard> {
                       }
                     },
                     icon: const Icon(Icons.settings_outlined, size: 20),
-                    label: Text(t.settings),
                   ),
                 ],
               ),

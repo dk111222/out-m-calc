@@ -128,7 +128,9 @@ class HiveAppStore implements AppStore {
     final notes = [
       for (final key in _settings.keys)
         if (key is String &&
-            (key.startsWith('report-note:') || key.startsWith('speed-setup:')))
+            (key.startsWith('report-note:') ||
+                key.startsWith('speed-setup:') ||
+                key.startsWith('practice-level:')))
           key,
     ];
     if (notes.isNotEmpty) await _settings.deleteAll(notes);
@@ -150,7 +152,10 @@ class HiveAppStore implements AppStore {
     await _training.clear();
     final notes = [
       for (final key in _settings.keys)
-        if (key is String && key.startsWith('report-note:')) key,
+        if (key is String &&
+            (key.startsWith('report-note:') ||
+                key.startsWith('practice-level:')))
+          key,
     ];
     if (notes.isNotEmpty) await _settings.deleteAll(notes);
     final now = DateTime.now().toUtc();
@@ -197,6 +202,8 @@ class HiveAppStore implements AppStore {
     await _deleteWhere(_training, (map) => map['learnerId'] == id);
     await _settings.delete('report-note:$id');
     await _settings.delete('speed-setup:$id');
+    await _settings.delete('practice-level:$id:daily');
+    await _settings.delete('practice-level:$id:speed');
     await _learners.delete(id);
     final settings = await readSettings();
     if (settings.activeLearnerId == id) {
@@ -560,6 +567,27 @@ class HiveAppStore implements AppStore {
   Future<void> saveSpeedSetup(String learnerId, SpeedConfig config) async {
     _check(learnerId);
     await _settings.put('speed-setup:$learnerId', config.toJson());
+  }
+
+  @override
+  Future<PracticeLevel> readPracticeLevel(
+    String learnerId,
+    String track,
+  ) async {
+    _check(learnerId);
+    final raw = _settings.get('practice-level:$learnerId:$track');
+    if (raw == null) return const PracticeLevel();
+    return PracticeLevel.fromJson(Map<String, dynamic>.from(raw));
+  }
+
+  @override
+  Future<void> savePracticeLevel(
+    String learnerId,
+    String track,
+    PracticeLevel level,
+  ) async {
+    _check(learnerId);
+    await _settings.put('practice-level:$learnerId:$track', level.toJson());
   }
 }
 

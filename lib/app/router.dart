@@ -51,7 +51,6 @@ GoRouter buildRouter(AppController app) {
           learnerId: state.pathParameters['id'],
         ),
       ),
-      GoRoute(path: '/adult', builder: (_, _) => const AdultHomePage()),
       GoRoute(path: '/child', pageBuilder: (_, _) => _tabs(index: 0)),
       GoRoute(
         path: '/tricks',

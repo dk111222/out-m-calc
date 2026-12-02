@@ -199,7 +199,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
         banner: app.banner,
         leading: IconButton(
           tooltip: Copy.of(context).back,
-          onPressed: () => context.go(app.childMode ? '/child' : '/adult'),
+          onPressed: () => context.go('/child'),
           icon: const Icon(Icons.arrow_back),
         ),
         body: const ErrorTrainingGate(),
@@ -222,7 +222,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
       banner: _error ?? app.banner,
       leading: IconButton(
         tooltip: t.back,
-        onPressed: () => context.go(app.childMode ? '/child' : '/adult'),
+        onPressed: () => context.go('/child'),
         icon: const Icon(Icons.arrow_back),
       ),
       body: _loading
@@ -315,7 +315,7 @@ class SettingsPage extends ConsumerWidget {
           ? null
           : IconButton(
               tooltip: t.back,
-              onPressed: () => context.go('/adult'),
+              onPressed: () => context.go('/child'),
               icon: const Icon(Icons.arrow_back),
             ),
       body: Column(
@@ -878,7 +878,7 @@ class _ReportPageState extends ConsumerState<ReportPage> {
       banner: _error,
       leading: IconButton(
         tooltip: t.back,
-        onPressed: () => context.go(fromMe ? '/prefs' : '/adult'),
+        onPressed: () => context.go(fromMe ? '/prefs' : '/child'),
         icon: const Icon(Icons.arrow_back),
       ),
       body: _loading || report == null

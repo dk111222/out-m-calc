@@ -257,7 +257,7 @@ class _ErrorCollectionPageState extends ConsumerState<ErrorCollectionPage> {
       total: questions.length,
       rate: rate,
     );
-    void goHome() => context.go(app.childMode ? '/child' : '/adult');
+    void goHome() => context.go('/child');
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {

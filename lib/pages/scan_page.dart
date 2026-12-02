@@ -341,7 +341,7 @@ class _ScanPageState extends ConsumerState<ScanPage> {
       banner: _error ?? app.banner,
       leading: IconButton(
         tooltip: t.back,
-        onPressed: () => context.go(app.childMode ? '/child' : '/adult'),
+        onPressed: () => context.go('/child'),
         icon: const Icon(Icons.arrow_back),
       ),
       body: switch (_phase) {

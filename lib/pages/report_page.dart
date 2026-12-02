@@ -396,18 +396,26 @@ class _ReportText {
   String get viewWrongs => pick('查看错题', 'View wrong problems');
   String get startPractice => pick('开始练习', 'Start practice');
   String suggestion(LearningReport report) {
-    final focus = report.focusKey;
     if (report.quiet) return '';
-    if (focus != null) {
-      return pick(
-        '这个周期，${skill(focus)}可以再多练一练，你已经做得很好啦。',
-        'A little more ${skill(focus)} this period is enough. You are doing well.',
-      );
+    final focus = report.focusKey;
+    final good =
+        report.tone == ReportTone.strong ||
+        report.tone == ReportTone.accuracyUp ||
+        (report.problems > 0 && report.accuracy >= 90);
+    if (good) {
+      if (report.tone == ReportTone.accuracyUp) {
+        return pick('比上次更准了，真棒。', 'More accurate than last time. Wonderful.');
+      }
+      return pick('这个周期练得真棒。', 'Wonderful work this period.');
     }
-    return pick(
-      '这个节奏很适合你，照这样练就很棒。',
-      'This pace suits you. Keeping it up is wonderful.',
-    );
+    if (focus != null) {
+      final name = skill(focus);
+      return pick('$name慢慢来，你正在变好。', 'Go gently with $name. You are getting better.');
+    }
+    if (report.tone == ReportTone.moreProblems) {
+      return pick('做了更多题，真认真。', 'You solved more this period. So steady.');
+    }
+    return pick('一直在练，真棒。', 'You kept practicing. Well done.');
   }
 
   String get emptyTitle => pick('这个周期还没有练习。', 'No practice this period.');
@@ -815,6 +823,8 @@ class _OverviewCard extends StatelessWidget {
                 child: Text(
                   sentence,
                   textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     fontSize: 14,
                     height: 1.3,

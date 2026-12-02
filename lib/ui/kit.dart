@@ -3,7 +3,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../app/providers.dart';
+import '../app/session.dart';
 import '../app/theme.dart';
 import '../domain/core.dart';
 import '../l10n/copy.dart';
@@ -296,6 +299,14 @@ class TrickCard extends StatelessWidget {
   }
 }
 
+void _cueKey(BuildContext context) {
+  final scope = context
+      .getElementForInheritedWidgetOfExactType<UncontrolledProviderScope>();
+  if (scope == null) return;
+  final app = ProviderScope.containerOf(context, listen: false).read(appProvider);
+  cueKey(app);
+}
+
 class Keypad extends StatelessWidget {
   const Keypad({
     super.key,
@@ -329,6 +340,7 @@ class Keypad extends StatelessWidget {
           if (int.tryParse(value) != null) {
             HapticFeedback.selectionClick();
           }
+          _cueKey(context);
           onKey(value);
         },
         child: FittedBox(
@@ -747,9 +759,9 @@ class DrillBoard extends StatelessWidget {
   }
 }
 
-/// Drawn size of one input-mode switch. A narrow row scales the pair down,
-/// but not below [AppSpace.minTarget], so the hit target stays easy to tap.
-const _modeSwitchExtent = 72.0;
+/// Drawn size of one input-mode switch. Compact, so the pair does not
+/// crowd the keypad. A narrow row can still shrink the pair further.
+const _modeSwitchExtent = 36.0;
 
 ({double extent, double gap}) _modeSwitchSlot(double width) {
   const gap = AppSpace.s16;
@@ -785,27 +797,16 @@ class _ModeSwitch extends StatefulWidget {
 }
 
 class _ModeSwitchState extends State<_ModeSwitch> {
-  bool _pressed = false;
-
-  static const _restFill = Color(0xFFF7F1E8);
-  static const _restBorder = Color(0xFFE9E1D7);
-  static const _restInk = Color(0xFF8A7F73);
-  static const _activeFill = Color(0xFF7FD8C0);
-
-  void _setPressed(bool value) {
-    if (_pressed == value) return;
-    setState(() => _pressed = value);
-  }
-
   @override
   Widget build(BuildContext context) {
-    final selected = widget.selected;
-    final ink = selected ? Colors.white : _restInk;
-    final radius = BorderRadius.circular(AppSpace.rMd);
+    final colors = AppColors.of(context);
+    // Color only: light gray at rest, confirm-key green when selected.
+    const idle = Color(0xFFA89888);
+    final ink = widget.selected ? colors.success : idle;
     final textStyle =
         (Theme.of(context).textTheme.titleMedium ?? const TextStyle()).copyWith(
           color: ink,
-          fontSize: 22,
+          fontSize: 16,
           fontWeight: FontWeight.w600,
           height: 1,
         );
@@ -813,44 +814,25 @@ class _ModeSwitchState extends State<_ModeSwitch> {
       message: widget.label,
       child: Semantics(
         button: true,
-        selected: selected,
+        selected: widget.selected,
         label: widget.label,
         onTap: widget.onTap,
         excludeSemantics: true,
-        child: AnimatedScale(
-          scale: _pressed ? 0.96 : 1,
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-          child: Material(
-            color: selected ? _activeFill : _restFill,
-            elevation: 0,
-            shadowColor: Colors.transparent,
-            clipBehavior: Clip.antiAlias,
-            shape: RoundedRectangleBorder(
-              borderRadius: radius,
-              side: selected
-                  ? BorderSide.none
-                  : const BorderSide(color: _restBorder, width: 1.5),
-            ),
-            child: InkWell(
-              customBorder: RoundedRectangleBorder(borderRadius: radius),
-              excludeFromSemantics: true,
-              splashFactory: NoSplash.splashFactory,
-              splashColor: Colors.transparent,
-              highlightColor: Colors.transparent,
-              hoverColor: Colors.transparent,
-              onHighlightChanged: _setPressed,
-              onTap: widget.onTap,
-              child: SizedBox(
-                width: widget.extent,
-                height: widget.extent,
-                child: IconTheme(
-                  data: IconThemeData(color: ink, size: 32),
-                  child: DefaultTextStyle(
-                    style: textStyle,
-                    textAlign: TextAlign.center,
-                    child: Center(child: widget.child),
-                  ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            excludeFromSemantics: true,
+            onTap: widget.onTap,
+            // Ripple only. No fill, border, or selected frame.
+            child: SizedBox(
+              width: widget.extent,
+              height: widget.extent,
+              child: IconTheme(
+                data: IconThemeData(color: ink, size: 20),
+                child: DefaultTextStyle(
+                  style: textStyle,
+                  textAlign: TextAlign.center,
+                  child: Center(child: widget.child),
                 ),
               ),
             ),
@@ -966,7 +948,7 @@ class _AnswerEntryState extends State<AnswerEntry> {
                                   ),
                                 );
                               },
-                              child: const Icon(Icons.draw, size: 32),
+                              child: const Icon(Icons.draw, size: 20),
                             ),
                           ],
                         ),

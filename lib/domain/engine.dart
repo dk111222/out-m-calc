@@ -1,6 +1,8 @@
+import 'dart:developer' as developer;
 import 'dart:math';
 
 import 'core.dart';
+import 'digit_drill.dart';
 
 class StepAsk {
   const StepAsk(this.number, this.ask, this.answer);
@@ -2198,7 +2200,50 @@ Problem _speedDivFromDigits(SpeedConfig config, Random rng) {
   return speedDiv(divisor * quotient, divisor);
 }
 
-Problem nextSpeedProblem(SpeedConfig config, String grade, Random rng) {
+Problem nextDigitProblem(
+  SpeedConfig config,
+  String grade,
+  Random rng, {
+  int level = 0,
+  Set<String>? used,
+  String? operation,
+}) {
+  final op = operation ?? pickSpeedOperation(config.operation, grade, rng);
+  const arithmetic = {'addition', 'subtraction', 'multiplication', 'division'};
+  if (!arithmetic.contains(op)) return speedAdd(10, 10);
+  final digits = max(config.digitMin, config.digitMax).clamp(2, 4);
+  final rolled = rollDigitOperands(
+    operation: op,
+    digits: digits,
+    level: level.clamp(0, 3),
+    rng: rng,
+    used: used ?? <String>{},
+  );
+  if (rolled == null) return speedAdd(tenPow(digits - 1), 10);
+  return switch (rolled.operation) {
+    'subtraction' => speedSub(rolled.a, rolled.b),
+    'multiplication' => speedMul(rolled.a, rolled.b),
+    'division' => speedDiv(rolled.a, rolled.b),
+    _ => speedAdd(rolled.a, rolled.b),
+  };
+}
+
+Problem nextSpeedProblem(
+  SpeedConfig config,
+  String grade,
+  Random rng, {
+  int level = 0,
+  Set<String>? used,
+}) {
+  if (digitDrillApplies(config, grade)) {
+    return nextDigitProblem(
+      config,
+      grade,
+      rng,
+      level: level,
+      used: used,
+    );
+  }
   final operation = pickSpeedOperation(config.operation, grade, rng);
   switch (operation) {
     case 'subtraction':
@@ -2367,9 +2412,37 @@ Problem _speedDiv(SpeedConfig config, String grade, Random rng) {
   return speedDiv(divisor * quotient, divisor);
 }
 
-List<Problem> buildSpeedQueue(SpeedConfig config, String grade, Random rng) {
+List<Problem> buildSpeedQueue(
+  SpeedConfig config,
+  String grade,
+  Random rng, {
+  int level = 0,
+}) {
   final count = config.limitMode == 'count' ? config.limitValue : 40;
-  return List.generate(count, (_) => nextSpeedProblem(config, grade, rng));
+  if (!digitDrillApplies(config, grade)) {
+    return List.generate(count, (_) => nextSpeedProblem(config, grade, rng));
+  }
+  final used = <String>{};
+  final items = <Problem>[];
+  for (var i = 0; i < count; i++) {
+    final before = used.length;
+    final problem = nextDigitProblem(
+      config,
+      grade,
+      rng,
+      level: level,
+      used: used,
+    );
+    if (used.length == before) break;
+    items.add(problem);
+  }
+  if (count > 0 && items.length * 10 < count * 8) {
+    developer.log(
+      'digit drill shortfall: requested $count, actual ${items.length}. '
+      '可提高题量或调大位数模式',
+    );
+  }
+  return items;
 }
 
 /// What a speed round actually asks, for this grade and these settings.
@@ -2380,6 +2453,8 @@ String speedPracticeDetail(
 }) {
   final zh = language != 'en';
   final id = canonicalGrade(grade);
+  final drilled = _digitModeDetail(config, grade, zh);
+  if (drilled != null) return drilled;
   final digits = _customDigitPhrase(config, grade, zh);
   if (digits != null &&
       const {
@@ -2447,6 +2522,24 @@ List<String> speedExamplePrompts(SpeedConfig config, String grade) {
     if (!prompts.contains(prompt)) prompts.add(prompt);
   }
   return prompts;
+}
+
+String? _digitModeDetail(SpeedConfig config, String grade, bool zh) {
+  if (!digitDrillApplies(config, grade) || _usesCustomDigits(config, grade)) {
+    return null;
+  }
+  final digits = max(config.digitMin, config.digitMax);
+  final name = zh ? '$digits 位数' : '$digits-digit';
+  return switch (config.operation) {
+    'addition' => zh ? '$name加法' : '$name addition',
+    'subtraction' => zh ? '$name减法' : '$name subtraction',
+    'multiplication' => zh ? '$name乘法' : '$name multiplication',
+    'division' => zh ? '$name除法' : '$name division',
+    _ => switch (canonicalGrade(grade)) {
+      '3' || '4' => zh ? '$name乘法和除法' : '$name multiplication and division',
+      _ => zh ? '$name加法和减法' : '$name addition and subtraction',
+    },
+  };
 }
 
 String? _customDigitPhrase(SpeedConfig config, String grade, bool zh) {
