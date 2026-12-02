@@ -48,7 +48,7 @@ Future<String?> recognizeMath(List<List<MathInkPoint>> strokes) async {
     'strokes': payload,
   });
   if (latex == null || latex.trim().isEmpty) return null;
-  return readMathLatex(latex);
+  return readHandwritingResult(latex);
 }
 
 /// Drops the remembered open attempt so a test can install another channel.

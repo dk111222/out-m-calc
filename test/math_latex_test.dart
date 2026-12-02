@@ -23,6 +23,16 @@ void main() {
     expect(readMathLatex(r'\minus 4'), '-4');
   });
 
+  test('a digit stroke can come back as a lookalike letter', () {
+    expect(readHandwritingResult('l'), '1');
+    expect(readHandwritingResult('o'), '0');
+    expect(readHandwritingResult('O'), '0');
+    expect(readHandwritingResult('lo'), '10');
+    expect(readHandwritingResult('l0'), '10');
+    expect(readHandwritingResult(r'\frac{3}{10}'), '3/10');
+    expect(readHandwritingResult('hello'), isNull);
+  });
+
   test('math latex rejects anything that is not one number', () {
     expect(readMathLatex(''), isNull);
     expect(readMathLatex(r'8+7'), isNull);

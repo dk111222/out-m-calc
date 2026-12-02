@@ -27,38 +27,58 @@ public final class MathRecognizer {
     private let lock = NSLock()
     private var engine: IINKEngine?
     private var recognizer: IINKRecognizer?
+    private var math = false
 
     private init() {}
 
-    /// `configurationDirectory` is the folder that contains `math2.conf`.
+    /// `configurationDirectory` is the folder that contains `en_US.conf`.
     public func open(certificate: Data, configurationDirectory: String) throws {
         lock.lock()
         defer { lock.unlock() }
         if recognizer != nil { return }
-        let conf = (configurationDirectory as NSString).appendingPathComponent("math2.conf")
+        let conf = (configurationDirectory as NSString).appendingPathComponent("en_US.conf")
         guard FileManager.default.fileExists(atPath: conf) else {
             throw MathRecognizerError.assets(configurationDirectory)
         }
         guard let engine = IINKEngine(certificate: certificate) else {
             throw MathRecognizerError.certificate
         }
+        _ = try engine.configuration.set(string: "en_US", forKey: "recognizer.lang")
         _ = try engine.configuration.set(
             stringArray: [configurationDirectory],
             forKey: "recognizer.configuration-manager.search-path"
         )
-        let scale = Float(25.4 / 160.0)
-        let created = try engine.createRecognizer(scaleX: scale, scaleY: scale, type: "Math")
         self.engine = engine
-        self.recognizer = created
+        self.recognizer = try openRecognizer(engine)
     }
 
     public func recognize(_ strokes: [[MathInkPoint]]) throws -> String {
         lock.lock()
         defer { lock.unlock() }
+        return try recognizeLocked(strokes)
+    }
+
+    private func recognizeLocked(_ strokes: [[MathInkPoint]]) throws -> String {
         try reset()
         guard let recognizer else {
             throw MathRecognizerError.failed("Handwriting is not open.")
         }
+        try replay(strokes, on: recognizer)
+        recognizer.waitForIdle()
+        let text = try recognizer.result(mimeType: math ? .laTeX : .text)
+        if math || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return text
+        }
+        guard let engine, engine.supportedRecognizerTypes.contains("Math") else {
+            return text
+        }
+        math = true
+        let created = try openRecognizer(engine)
+        self.recognizer = created
+        return try recognizeLocked(strokes)
+    }
+
+    private func replay(_ strokes: [[MathInkPoint]], on recognizer: IINKRecognizer) throws {
         var last: Int64 = 0
         let pressure: Float = 0.8
         for stroke in strokes where !stroke.isEmpty {
@@ -80,8 +100,18 @@ public final class MathRecognizer {
                 }
             }
         }
-        recognizer.waitForIdle()
-        return try recognizer.result(mimeType: .laTeX)
+    }
+
+    private func openRecognizer(_ engine: IINKEngine) throws -> IINKRecognizer {
+        let scale = Float(25.4 / 160.0)
+        if !math {
+            do {
+                return try engine.createRecognizer(scaleX: scale, scaleY: scale, type: "Text")
+            } catch {
+                math = true
+            }
+        }
+        return try engine.createRecognizer(scaleX: scale, scaleY: scale, type: "Math")
     }
 
     private func reset() throws {
@@ -93,8 +123,7 @@ public final class MathRecognizer {
             _ = try recognizer.clear()
         } catch {
             guard let engine else { throw error }
-            let scale = Float(25.4 / 160.0)
-            self.recognizer = try engine.createRecognizer(scaleX: scale, scaleY: scale, type: "Math")
+            self.recognizer = try openRecognizer(engine)
         }
     }
 }

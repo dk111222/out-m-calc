@@ -10,6 +10,11 @@ String? readMathLatex(String raw) {
   return pickInkAnswer([draft]);
 }
 
+/// A digit stroke may come back as LaTeX or as a lookalike letter.
+String? readHandwritingResult(String raw) {
+  return readMathLatex(raw) ?? pickInkAnswer([raw]);
+}
+
 String? _draft(String raw) {
   final text = _normalize(raw);
   if (text.isEmpty) return null;

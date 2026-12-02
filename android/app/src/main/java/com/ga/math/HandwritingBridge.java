@@ -1,6 +1,7 @@
 package com.ga.math;
 
 import android.content.Context;
+import android.content.res.AssetFileDescriptor;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
@@ -10,11 +11,16 @@ import androidx.annotation.Nullable;
 
 import com.myscript.certificate.MyCertificate;
 import com.myscript.iink.Engine;
+import com.myscript.iink.IRecognizerListener;
 import com.myscript.iink.MimeType;
 import com.myscript.iink.Recognizer;
+import com.myscript.iink.RecognizerError;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.List;
 import java.util.Map;
 
@@ -38,7 +44,9 @@ public final class HandwritingBridge {
     private final Handler handler;
     private final Handler main;
     private Engine engine;
-    private Recognizer recognizer;
+    private Recognizer textRecognizer;
+    private Recognizer mathRecognizer;
+    private String failure;
 
     private HandwritingBridge(Context context) {
         this.context = context.getApplicationContext();
@@ -89,31 +97,138 @@ public final class HandwritingBridge {
     }
 
     private void ensureOpen() throws Exception {
-        if (recognizer != null && !recognizer.isClosed()) return;
-        requireAssets();
+        if (textRecognizer != null && !textRecognizer.isClosed()) return;
+        File confDir = prepareConfiguration();
         if (engine == null || engine.isClosed()) {
             engine = Engine.create(MyCertificate.getBytes());
         }
-        String conf = "zip://" + context.getPackageCodePath() + "!/assets/conf";
+        // The engine seeks inside recognition resources. Reading them through
+        // zip://<apk> fails on incremental installs, so they live as real files.
+        engine.getConfiguration().setString("recognizer.lang", "en_US");
         engine.getConfiguration().setStringArray(
                 "recognizer.configuration-manager.search-path",
-                new String[]{conf});
-        recognizer = engine.createRecognizer(MM_PER_DP, MM_PER_DP, "Math");
+                new String[]{confDir.getAbsolutePath()});
+        textRecognizer = openRecognizer("Text");
     }
 
-    private void requireAssets() throws IOException {
-        try (InputStream input = context.getAssets().open("conf/math2.conf")) {
-            if (input.read() < 0) {
-                throw new IOException("Math recognition assets are empty.");
+    private Recognizer openRecognizer(String type) {
+        failure = null;
+        Recognizer created = engine.createRecognizer(MM_PER_DP, MM_PER_DP, type);
+        created.addListener(new IRecognizerListener() {
+            @Override
+            public void resultChanged(@NonNull Recognizer source, @NonNull String result) {}
+
+            @Override
+            public void onError(
+                    @NonNull Recognizer source,
+                    @NonNull RecognizerError error,
+                    @NonNull String message) {
+                String detail = message == null ? "" : message;
+                failure = detail.isEmpty() ? error.name() : error.name() + ": " + detail;
             }
+        });
+        return created;
+    }
+
+    private File prepareConfiguration() throws IOException {
+        File root = new File(context.getFilesDir(), "myscript-math");
+        copyAssetIfChanged("conf/math2.conf", new File(root, "conf/math2.conf"));
+        copyAssetIfChanged("conf/en_US.conf", new File(root, "conf/en_US.conf"));
+        copyAssetIfChanged(
+                "resources/math/math-sr.res",
+                new File(root, "resources/math/math-sr.res"));
+        copyAssetIfChanged(
+                "resources/en_US/en_US-ak-cur.res",
+                new File(root, "resources/en_US/en_US-ak-cur.res"));
+        copyAssetIfChanged(
+                "resources/en_US/en_US-lk-text.res",
+                new File(root, "resources/en_US/en_US-lk-text.res"));
+        return new File(root, "conf");
+    }
+
+    private void copyAssetIfChanged(String asset, File dest) throws IOException {
+        long size = assetSize(asset);
+        if (dest.isFile() && size > 0 && dest.length() == size) return;
+        File parent = dest.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+            throw new IOException("Could not prepare handwriting files.");
+        }
+        File partial = new File(parent, dest.getName() + ".part");
+        try (InputStream input = context.getAssets().open(asset);
+             OutputStream output = new FileOutputStream(partial)) {
+            byte[] buffer = new byte[65536];
+            int read;
+            while ((read = input.read(buffer)) >= 0) {
+                if (read > 0) output.write(buffer, 0, read);
+            }
+        }
+        if (dest.exists() && !dest.delete()) {
+            throw new IOException("Could not replace handwriting files.");
+        }
+        if (!partial.renameTo(dest)) {
+            throw new IOException("Could not store handwriting files.");
+        }
+    }
+
+    private long assetSize(String asset) {
+        try (AssetFileDescriptor descriptor = context.getAssets().openFd(asset)) {
+            return descriptor.getLength();
+        } catch (IOException ignored) {
+            return -1;
+        }
+    }
+
+    private String recognize(@Nullable Object raw) throws Exception {
+        ensureOpen();
+        String text = read(textRecognizer, raw, MimeType.TEXT);
+        if (!text.trim().isEmpty() || !mathSupported()) return text;
+        try {
+            if (mathRecognizer == null || mathRecognizer.isClosed()) {
+                mathRecognizer = openRecognizer("Math");
+            }
+        } catch (RuntimeException ignored) {
+            return text;
+        }
+        String latex = read(mathRecognizer, raw, MimeType.LATEX);
+        return latex.trim().isEmpty() ? text : latex;
+    }
+
+    private boolean mathSupported() {
+        for (String type : engine.getSupportedRecognizerTypes()) {
+            if ("Math".equals(type)) return true;
+        }
+        return false;
+    }
+
+    private String read(
+            @NonNull Recognizer recognizer, @Nullable Object raw, @NonNull MimeType mime)
+            throws Exception {
+        reset(recognizer);
+        feed(recognizer, raw);
+        recognizer.waitForIdle();
+        String value = recognizer.getResult(mime);
+        if ((value == null || value.trim().isEmpty()) && failure != null) {
+            throw new IllegalStateException(failure);
+        }
+        return value == null ? "" : value;
+    }
+
+    private void reset(@NonNull Recognizer recognizer) {
+        try {
+            if (!recognizer.isIdle()) recognizer.waitForIdle();
+            recognizer.clear();
+            failure = null;
+        } catch (RuntimeException error) {
+            recognizer.close();
+            if (recognizer == textRecognizer) textRecognizer = null;
+            if (recognizer == mathRecognizer) mathRecognizer = null;
+            throw error;
         }
     }
 
     @SuppressWarnings("unchecked")
-    private String recognize(@Nullable Object raw) throws Exception {
-        ensureOpen();
-        resetInk();
-        if (!(raw instanceof List)) return "";
+    private void feed(@NonNull Recognizer recognizer, @Nullable Object raw) {
+        if (!(raw instanceof List)) return;
         long last = 0;
         for (Object strokeRaw : (List<Object>) raw) {
             if (!(strokeRaw instanceof List)) continue;
@@ -143,19 +258,6 @@ public final class HandwritingBridge {
                     recognizer.pointerMove(x, y, t, PRESSURE);
                 }
             }
-        }
-        recognizer.waitForIdle();
-        String latex = recognizer.getResult(MimeType.LATEX);
-        return latex == null ? "" : latex;
-    }
-
-    private void resetInk() {
-        try {
-            if (!recognizer.isIdle()) recognizer.waitForIdle();
-            recognizer.clear();
-        } catch (RuntimeException error) {
-            recognizer.close();
-            recognizer = engine.createRecognizer(MM_PER_DP, MM_PER_DP, "Math");
         }
     }
 
