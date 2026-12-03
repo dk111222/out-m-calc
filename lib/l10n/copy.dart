@@ -245,6 +245,10 @@ class Copy {
   String get handwritingPreparing => pick('正在准备手写。', 'Preparing handwriting.');
   String get handwritingNeedsDownload =>
       pick('手写识别没有准备好。', 'Handwriting is not ready.');
+  String get handwritingNeedsNetwork => pick(
+    '手写需要联网激活。',
+    'Handwriting needs a network connection to activate.',
+  );
   String get handwritingUnclear =>
       pick('没看清，再写一次。', 'Could not read that. Write it again.');
   String get undo => pick('回退', 'Undo');

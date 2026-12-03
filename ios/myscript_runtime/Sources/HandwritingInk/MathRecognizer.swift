@@ -31,19 +31,28 @@ public final class MathRecognizer {
 
     private init() {}
 
-    /// `configurationDirectory` is the folder that contains `en_US.conf`.
+    /// `configurationDirectory` is the folder that contains `math2.conf`.
     public func open(certificate: Data, configurationDirectory: String) throws {
         lock.lock()
         defer { lock.unlock() }
         if recognizer != nil { return }
-        let conf = (configurationDirectory as NSString).appendingPathComponent("en_US.conf")
-        guard FileManager.default.fileExists(atPath: conf) else {
+        let mathConf = (configurationDirectory as NSString).appendingPathComponent("math2.conf")
+        guard FileManager.default.fileExists(atPath: mathConf) else {
             throw MathRecognizerError.assets(configurationDirectory)
         }
         guard let engine = IINKEngine(certificate: certificate) else {
             throw MathRecognizerError.certificate
         }
+        let temp = (NSTemporaryDirectory() as NSString).appendingPathComponent("myscript")
+        try? FileManager.default.createDirectory(
+            atPath: temp,
+            withIntermediateDirectories: true
+        )
+        _ = try engine.configuration.set(string: temp, forKey: "content-package.temp-folder")
+        _ = try engine.configuration.set(boolean: false, forKey: "math.solver.enable")
         _ = try engine.configuration.set(string: "en_US", forKey: "recognizer.lang")
+        _ = try engine.configuration.set(string: "math2", forKey: "recognizer.math.configuration.bundle")
+        _ = try engine.configuration.set(string: "standard", forKey: "recognizer.math.configuration.name")
         _ = try engine.configuration.set(
             stringArray: [configurationDirectory],
             forKey: "recognizer.configuration-manager.search-path"
@@ -65,17 +74,11 @@ public final class MathRecognizer {
         }
         try replay(strokes, on: recognizer)
         recognizer.waitForIdle()
-        let text = try recognizer.result(mimeType: math ? .laTeX : .text)
-        if math || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return text
+        let value = try recognizer.result(mimeType: math ? .laTeX : .text)
+        if !math || !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return value
         }
-        guard let engine, engine.supportedRecognizerTypes.contains("Math") else {
-            return text
-        }
-        math = true
-        let created = try openRecognizer(engine)
-        self.recognizer = created
-        return try recognizeLocked(strokes)
+        return try textFallback(strokes, emptyMath: value)
     }
 
     private func replay(_ strokes: [[MathInkPoint]], on recognizer: IINKRecognizer) throws {
@@ -102,16 +105,37 @@ public final class MathRecognizer {
         }
     }
 
+    /// Math owns the page. Text is only a second look when Math returns nothing,
+    /// so a stray word cannot hide a digit.
+    private func textFallback(_ strokes: [[MathInkPoint]], emptyMath: String) throws -> String {
+        guard let engine, engine.supportedRecognizerTypes.contains("Text") else {
+            return emptyMath
+        }
+        let scale = Float(25.4 / 160.0)
+        let textRecognizer: IINKRecognizer
+        do {
+            textRecognizer = try engine.createRecognizer(scaleX: scale, scaleY: scale, type: "Text")
+        } catch {
+            return emptyMath
+        }
+        try replay(strokes, on: textRecognizer)
+        textRecognizer.waitForIdle()
+        let text = try textRecognizer.result(mimeType: .text)
+        return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? emptyMath : text
+    }
+
     private func openRecognizer(_ engine: IINKEngine) throws -> IINKRecognizer {
         let scale = Float(25.4 / 160.0)
-        if !math {
+        if engine.supportedRecognizerTypes.contains("Math") {
             do {
-                return try engine.createRecognizer(scaleX: scale, scaleY: scale, type: "Text")
-            } catch {
                 math = true
+                return try engine.createRecognizer(scaleX: scale, scaleY: scale, type: "Math")
+            } catch {
+                math = false
             }
         }
-        return try engine.createRecognizer(scaleX: scale, scaleY: scale, type: "Math")
+        math = false
+        return try engine.createRecognizer(scaleX: scale, scaleY: scale, type: "Text")
     }
 
     private func reset() throws {

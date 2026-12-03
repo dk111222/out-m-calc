@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../app/handwriting_engine.dart';
 import '../app/theme.dart';
 import '../l10n/copy.dart';
+import 'platform_prompt.dart';
 
 export '../app/handwriting_engine.dart' show warmHandwriting;
 
@@ -49,6 +50,7 @@ class _HandwritingPadState extends State<HandwritingPad> {
   int _lastStamp = 0;
   bool _preparing = true;
   bool _failed = false;
+  bool _offline = false;
   bool _unclear = false;
 
   @override
@@ -80,18 +82,28 @@ class _HandwritingPadState extends State<HandwritingPad> {
     setState(() {
       _preparing = true;
       _failed = false;
+      _offline = false;
     });
     try {
       await warmHandwriting();
       if (!mounted) return;
       setState(() => _preparing = false);
       if (_strokes.isNotEmpty) _schedule();
+    } on HandwritingNeedsNetwork {
+      if (!mounted) return;
+      setState(() {
+        _preparing = false;
+        _failed = true;
+        _offline = true;
+      });
+      _promptIfInactive();
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _preparing = false;
         _failed = true;
       });
+      _promptIfInactive();
     }
   }
 
@@ -126,21 +138,51 @@ class _HandwritingPadState extends State<HandwritingPad> {
       }
       setState(() => _unclear = false);
       widget.onReplace(answer);
+    } on HandwritingNeedsNetwork {
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _preparing = false;
+        _failed = true;
+        _offline = true;
+        _unclear = false;
+      });
+      _promptIfInactive();
     } on HandwritingUnavailable {
       if (!mounted || generation != _generation) return;
       setState(() {
         _preparing = false;
         _failed = true;
+        _offline = false;
         _unclear = false;
       });
+      _promptIfInactive();
     } catch (_) {
       if (!mounted || generation != _generation) return;
       setState(() => _unclear = true);
     }
   }
 
+  void _promptIfInactive() {
+    if (!_preparing && !_failed) return;
+    final t = Copy.of(context);
+    final message = _offline
+        ? t.handwritingNeedsNetwork
+        : _failed
+        ? t.handwritingNeedsDownload
+        : t.handwritingPreparing;
+    showPlatformMessage(context, message);
+  }
+
   void _start(Offset position) {
     if (!widget.enabled) return;
+    if (_preparing || _failed) {
+      if (_failed) {
+        unawaited(_prepare());
+      } else {
+        _promptIfInactive();
+      }
+      return;
+    }
     _generation++;
     _timer?.cancel();
     setState(() {
@@ -174,7 +216,7 @@ class _HandwritingPadState extends State<HandwritingPad> {
     final colors = AppColors.of(context);
     final t = Copy.of(context);
     final note = _failed
-        ? t.handwritingNeedsDownload
+        ? (_offline ? t.handwritingNeedsNetwork : t.handwritingNeedsDownload)
         : _strokes.isEmpty && _preparing
         ? t.handwritingPreparing
         : _unclear
@@ -224,27 +266,16 @@ class _HandwritingPadState extends State<HandwritingPad> {
                     ),
                     if (note != null)
                       IgnorePointer(
-                        ignoring: !_failed,
                         child: Align(
                           alignment: Alignment.center,
                           child: Padding(
                             padding: const EdgeInsets.all(AppSpace.s16),
-                            child: _failed
-                                ? TextButton(
-                                    onPressed: _prepare,
-                                    child: Text(
-                                      note,
-                                      textAlign: TextAlign.center,
-                                    ),
-                                  )
-                                : Text(
-                                    note,
-                                    textAlign: TextAlign.center,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodyMedium
-                                        ?.copyWith(color: colors.textMuted),
-                                  ),
+                            child: Text(
+                              note,
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(color: colors.textMuted),
+                            ),
                           ),
                         ),
                       ),

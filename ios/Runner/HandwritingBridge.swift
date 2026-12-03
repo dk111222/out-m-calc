@@ -1,7 +1,12 @@
 import Flutter
 import Foundation
 import HandwritingInk
+import Network
 import UIKit
+
+private enum ActivationError: Error {
+    case offline
+}
 
 enum HandwritingChannel {
     static let name = "app.stepmath/handwriting"
@@ -12,6 +17,7 @@ enum HandwritingChannel {
             switch call.method {
             case "open":
                 work(result) {
+                    guard online() else { throw ActivationError.offline }
                     try MathRecognizer.shared.open(
                         certificate: certificateData(),
                         configurationDirectory: configurationDirectory()
@@ -37,15 +43,33 @@ enum HandwritingChannel {
                 let value = try job()
                 DispatchQueue.main.async { result(value) }
             } catch {
+                let offline = error is ActivationError
                 DispatchQueue.main.async {
                     result(FlutterError(
-                        code: "HANDWRITING",
-                        message: "\(error)",
+                        code: offline ? "HANDWRITING_OFFLINE" : "HANDWRITING",
+                        message: offline
+                            ? "Handwriting activation needs a network connection."
+                            : "\(error)",
                         details: nil
                     ))
                 }
             }
         }
+    }
+
+    /// The first path update is the current route. Activation needs that route.
+    private static func online() -> Bool {
+        let monitor = NWPathMonitor()
+        let ready = DispatchSemaphore(value: 0)
+        var connected = false
+        monitor.pathUpdateHandler = { path in
+            connected = path.status == .satisfied
+            ready.signal()
+            monitor.cancel()
+        }
+        monitor.start(queue: DispatchQueue(label: "myscript-network"))
+        _ = ready.wait(timeout: .now() + 2)
+        return connected
     }
 
     private static func certificateData() -> Data {

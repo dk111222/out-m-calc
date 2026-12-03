@@ -22,9 +22,20 @@ class HandwritingUnavailable implements Exception {
   const HandwritingUnavailable();
 }
 
+/// The device license is activated on the first open, and that call needs a network.
+class HandwritingNeedsNetwork implements Exception {
+  const HandwritingNeedsNetwork();
+}
+
 Future<void> _open() async {
   try {
     await handwritingChannel.invokeMethod<void>('open');
+  } on PlatformException catch (error) {
+    _opening = null;
+    if (error.code == 'HANDWRITING_OFFLINE') {
+      throw const HandwritingNeedsNetwork();
+    }
+    throw const HandwritingUnavailable();
   } catch (_) {
     _opening = null;
     throw const HandwritingUnavailable();

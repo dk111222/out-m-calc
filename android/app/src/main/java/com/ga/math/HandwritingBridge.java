@@ -2,6 +2,11 @@ package com.ga.math;
 
 import android.content.Context;
 import android.content.res.AssetFileDescriptor;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkInfo;
+import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
@@ -91,24 +96,34 @@ public final class HandwritingBridge {
                 main.post(() -> result.success(value));
             } catch (Exception error) {
                 String message = error.getMessage() == null ? error.toString() : error.getMessage();
-                main.post(() -> result.error("HANDWRITING", message, null));
+                String code = error instanceof NeedsNetwork ? "HANDWRITING_OFFLINE" : "HANDWRITING";
+                main.post(() -> result.error(code, message, null));
             }
         });
     }
 
     private void ensureOpen() throws Exception {
-        if (textRecognizer != null && !textRecognizer.isClosed()) return;
+        if (engine != null && !engine.isClosed()) return;
+        if (!hasNetwork()) throw new NeedsNetwork();
         File confDir = prepareConfiguration();
-        if (engine == null || engine.isClosed()) {
-            engine = Engine.create(MyCertificate.getBytes());
+        // Creating the engine is the license activation. It contacts MyScript.
+        Engine created = Engine.create(MyCertificate.getBytes());
+        File temp = new File(context.getCacheDir(), "myscript");
+        if (!temp.isDirectory() && !temp.mkdirs()) {
+            throw new IOException("Could not prepare handwriting files.");
         }
+        created.getConfiguration().setString(
+                "content-package.temp-folder", temp.getAbsolutePath());
         // The engine seeks inside recognition resources. Reading them through
         // zip://<apk> fails on incremental installs, so they live as real files.
-        engine.getConfiguration().setString("recognizer.lang", "en_US");
-        engine.getConfiguration().setStringArray(
+        created.getConfiguration().setBoolean("math.solver.enable", false);
+        created.getConfiguration().setString("recognizer.lang", "en_US");
+        created.getConfiguration().setString("recognizer.math.configuration.bundle", "math2");
+        created.getConfiguration().setString("recognizer.math.configuration.name", "standard");
+        created.getConfiguration().setStringArray(
                 "recognizer.configuration-manager.search-path",
                 new String[]{confDir.getAbsolutePath()});
-        textRecognizer = openRecognizer("Text");
+        engine = created;
     }
 
     private Recognizer openRecognizer(String type) {
@@ -180,17 +195,42 @@ public final class HandwritingBridge {
 
     private String recognize(@Nullable Object raw) throws Exception {
         ensureOpen();
-        String text = read(textRecognizer, raw, MimeType.TEXT);
-        if (!text.trim().isEmpty() || !mathSupported()) return text;
-        try {
-            if (mathRecognizer == null || mathRecognizer.isClosed()) {
-                mathRecognizer = openRecognizer("Math");
+        if (mathSupported()) {
+            try {
+                if (mathRecognizer == null || mathRecognizer.isClosed()) {
+                    mathRecognizer = openRecognizer("Math");
+                }
+                String latex = read(mathRecognizer, raw, MimeType.LATEX);
+                if (!latex.trim().isEmpty()) return latex;
+            } catch (RuntimeException ignored) {
+                // A digit can still be read by the text recognizer.
             }
-        } catch (RuntimeException ignored) {
-            return text;
         }
-        String latex = read(mathRecognizer, raw, MimeType.LATEX);
-        return latex.trim().isEmpty() ? text : latex;
+        if (textRecognizer == null || textRecognizer.isClosed()) {
+            textRecognizer = openRecognizer("Text");
+        }
+        return read(textRecognizer, raw, MimeType.TEXT);
+    }
+
+    @SuppressWarnings("deprecation")
+    private boolean hasNetwork() {
+        ConnectivityManager manager =
+                (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (manager == null) return false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Network network = manager.getActiveNetwork();
+            if (network == null) return false;
+            NetworkCapabilities caps = manager.getNetworkCapabilities(network);
+            return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        }
+        NetworkInfo info = manager.getActiveNetworkInfo();
+        return info != null && info.isConnected();
+    }
+
+    private static final class NeedsNetwork extends Exception {
+        NeedsNetwork() {
+            super("Handwriting activation needs a network connection.");
+        }
     }
 
     private boolean mathSupported() {
