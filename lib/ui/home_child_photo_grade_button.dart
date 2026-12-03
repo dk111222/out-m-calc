@@ -33,7 +33,7 @@ class HomeChildPhotoGradeButton extends StatelessWidget {
       return OutlinedButton.icon(
         onPressed: () => _unavailable(context),
         icon: const Icon(Icons.photo_camera_outlined, size: 18),
-        label: const Text('Check work'),
+        label: Text(Copy.of(context).homeCheckWork),
       );
     }
     return InkWell(
@@ -49,7 +49,7 @@ class HomeChildPhotoGradeButton extends StatelessWidget {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  'Check work',
+                  Copy.of(context).homeCheckWork,
                   maxLines: 1,
                   softWrap: false,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(

@@ -629,6 +629,7 @@ class _LearnerHomeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = Copy.of(context);
     final colors = AppColors.of(context);
     final theme = Theme.of(context);
     final reduce = MediaQuery.disableAnimationsOf(context);
@@ -690,7 +691,7 @@ class _LearnerHomeCard extends StatelessWidget {
                       Expanded(
                         child: _LearnerHomeAction(
                           icon: Icons.history_outlined,
-                          label: 'Records',
+                          label: t.homeRecords,
                           onPressed: onTraining,
                         ),
                       ),
@@ -698,7 +699,7 @@ class _LearnerHomeCard extends StatelessWidget {
                       Expanded(
                         child: _LearnerHomeAction(
                           icon: Icons.menu_book_outlined,
-                          label: 'Mistakes',
+                          label: t.homeMistakes,
                           onPressed: onWrongBook,
                         ),
                       ),

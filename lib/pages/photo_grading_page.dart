@@ -14,6 +14,7 @@ import '../app/providers.dart';
 import '../app/theme.dart';
 import '../domain/page_rectify.dart';
 import '../domain/training_record.dart';
+import '../l10n/copy.dart';
 import '../ui/kit.dart';
 import '../ui/platform_prompt.dart';
 
@@ -81,12 +82,8 @@ class _PhotoGradingPageState extends ConsumerState<PhotoGradingPage> {
           error.code.contains('access') ||
           error.code == 'camera_access_denied';
       if (!mounted) return;
-      await _tell(
-        context,
-        denied
-            ? 'Camera access is off. Allow the camera for StepMath in Settings, then try the photo again.'
-            : 'The camera could not open. Try again.',
-      );
+      final t = Copy.of(context);
+      await _tell(context, denied ? t.cameraOff : t.cameraFailed);
     }
   }
 
@@ -117,19 +114,16 @@ class _PhotoGradingPageState extends ConsumerState<PhotoGradingPage> {
         _saved = false;
       });
       if (lines.isEmpty) {
-        await _tell(
-          context,
-          'No problems were found on this page. Try a clearer photo.',
-        );
+        await _tell(context, Copy.of(context).noProblemsOnPhoto);
       }
     } on GeminiGradeException catch (error) {
       if (!mounted) return;
       setState(() => _busy = false);
-      await _tell(context, error.message);
+      await _tell(context, _shownGradeMessage(context, error.message));
     } catch (_) {
       if (!mounted) return;
       setState(() => _busy = false);
-      await _tell(context, photoGradeNetworkMessage);
+      await _tell(context, Copy.of(context).photoNeedsNetwork);
     }
   }
 
@@ -157,34 +151,32 @@ class _PhotoGradingPageState extends ConsumerState<PhotoGradingPage> {
     );
     if (!mounted) return;
     setState(() => _saved = true);
-    showPlatformMessage(
-      context,
-      'Saved. Missed problems are in the mistake book.',
-    );
+    showPlatformMessage(context, Copy.of(context).photoSaved);
     context.go('/child');
   }
 
   @override
   Widget build(BuildContext context) {
+    final t = Copy.of(context);
     final photo = _gradedJpeg ?? _photo;
     final usable = _lines.where((line) => line.isCorrect != null).length;
     return PageFrame(
-      title: 'Photo grade',
+      title: t.photoGradeTitle,
       scroll: false,
       leading: IconButton(
-        tooltip: 'Back',
+        tooltip: t.back,
         onPressed: () => context.go('/child'),
         icon: const Icon(Icons.arrow_back),
       ),
       bottom: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
         child: photo == null
-            ? AppButton(label: 'Take photo', onPressed: _busy ? null : _take)
+            ? AppButton(label: t.takePhoto, onPressed: _busy ? null : _take)
             : Row(
                 children: [
                   Expanded(
                     child: AppButton(
-                      label: _lines.isEmpty ? 'Grade this page' : 'Retake',
+                      label: _lines.isEmpty ? t.gradeThisPage : t.retakePhoto,
                       secondary: _lines.isNotEmpty,
                       busy: _busy,
                       onPressed: _busy
@@ -196,7 +188,7 @@ class _PhotoGradingPageState extends ConsumerState<PhotoGradingPage> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: AppButton(
-                        label: 'Save & Collect Errors',
+                        label: t.saveAndCollect,
                         onPressed: usable == 0 || _saved ? null : _save,
                       ),
                     ),
@@ -221,22 +213,22 @@ class _PhotoGradingPageState extends ConsumerState<PhotoGradingPage> {
                       : _ResultView(bytes: photo, lines: _lines),
                 ),
                 if (_busy)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 12),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
                     child: Column(
                       children: [
-                        LinearProgressIndicator(),
-                        SizedBox(height: 8),
-                        Text('Grading this page…'),
+                        const LinearProgressIndicator(),
+                        const SizedBox(height: 8),
+                        Text(t.gradingPage),
                       ],
                     ),
                   )
                 else if (_lines.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 8),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
                     child: Text(
-                      'Drag the corners onto the paper, then grade the page.',
-                      style: TextStyle(height: 1.4),
+                      t.dragCorners,
+                      style: const TextStyle(height: 1.4),
                     ),
                   ),
               ],
@@ -258,7 +250,7 @@ class _EmptyGrade extends StatelessWidget {
           Icon(Icons.photo_camera_outlined, size: 64, color: colors.accent),
           const SizedBox(height: 12),
           Text(
-            'Take a photo of a homework page.',
+            Copy.of(context).takeHomeworkPhoto,
             textAlign: TextAlign.center,
             style: Theme.of(
               context,
@@ -436,11 +428,12 @@ class _ResultView extends StatelessWidget {
             separatorBuilder: (_, _) => const SizedBox(height: 8),
             itemBuilder: (context, index) {
               final line = lines[index];
+              final words = Copy.of(context);
               final mark = line.isCorrect == null
-                  ? 'Could not read'
+                  ? words.couldNotReadLine
                   : line.isCorrect!
-                  ? 'Correct'
-                  : 'Not correct';
+                  ? words.lineCorrect
+                  : words.lineNotCorrect;
               return DecoratedBox(
                 decoration: BoxDecoration(
                   color: colors.surface,
@@ -477,10 +470,14 @@ class _ResultView extends StatelessWidget {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Answer: ${line.studentAnswer.isEmpty ? '—' : line.studentAnswer}',
+                        words.lineAnswer(
+                          line.studentAnswer.isEmpty ? '—' : line.studentAnswer,
+                        ),
                       ),
                       Text(
-                        'Correct: ${line.correctAnswer.isEmpty ? '—' : line.correctAnswer}',
+                        words.lineRight(
+                          line.correctAnswer.isEmpty ? '—' : line.correctAnswer,
+                        ),
                       ),
                       Text(
                         mark,
@@ -517,6 +514,18 @@ Future<Size> _imageSize(Uint8List bytes) async {
   return size;
 }
 
+String _shownGradeMessage(BuildContext context, String message) {
+  final t = Copy.of(context);
+  return switch (message) {
+    photoGradeNetworkMessage => t.photoNeedsNetwork,
+    'Photo grading is not set up on this device.' => t.photoNotSetUp,
+    'The grading result could not be read. Try the photo again.' =>
+      t.photoGradeUnreadable,
+    'Photo grading could not finish. Try again.' => t.photoGradeFailed,
+    _ => message,
+  };
+}
+
 Future<void> _tell(BuildContext context, String message) {
   final cupertino =
       Theme.of(context).platform == TargetPlatform.iOS ||
@@ -529,12 +538,12 @@ Future<void> _tell(BuildContext context, String message) {
         if (cupertino)
           CupertinoDialogAction(
             onPressed: () => Navigator.pop(context),
-            child: const Text('OK'),
+            child: Text(Copy.of(context).ok),
           )
         else
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('OK'),
+            child: Text(Copy.of(context).ok),
           ),
       ],
     ),

@@ -114,9 +114,7 @@ class ErrorTrainingGate extends ConsumerWidget {
     final app = ref.watch(appProvider);
     final t = Copy.of(context);
     if (app.childMode) {
-      return const Text(
-        'Wrong-problem practice needs a parent sign-in and a subscription. Ask a parent to turn it on in Settings.',
-      );
+      return Text(t.wrongPracticeParent);
     }
     if (app.settings.signedIn && !app.settings.subscriptionActive) {
       return Column(
@@ -127,11 +125,9 @@ class ErrorTrainingGate extends ConsumerWidget {
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: AppSpace.s8),
-          const Text(
-            'Wrong-problem practice is a subscription. Lessons and speed drills stay available without it. The subscription is recorded on this device.',
-          ),
+          Text(t.wrongPracticeSubscription),
           const SizedBox(height: AppSpace.s16),
-          AppButton(label: 'Subscribe', onPressed: () => app.subscribe()),
+          AppButton(label: t.subscribe, onPressed: () => app.subscribe()),
         ],
       );
     }
@@ -323,21 +319,6 @@ class SettingsPage extends ConsumerWidget {
         children: [
           if (child) const MePage(),
           if (!child) ...[
-            Text(
-              t.languageWord,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: AppSpace.s8),
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'zh', label: Text('中文')),
-                ButtonSegment(value: 'en', label: Text('English')),
-              ],
-              selected: {settings.language == 'en' ? 'en' : 'zh'},
-              onSelectionChanged: (value) =>
-                  app.updateSettings(settings.copyWith(language: value.first)),
-            ),
-            const SizedBox(height: AppSpace.s16),
             Text(t.appearance, style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: AppSpace.s8),
             SegmentedButton<String>(
@@ -410,7 +391,7 @@ class SettingsPage extends ConsumerWidget {
                     context,
                     app,
                     title: Copy.of(context).parentCode,
-                    body: 'Set a four-digit code.',
+                    body: Copy.of(context).setPin,
                     action: (pin, again) => app.submitPin(pin, again: again),
                   );
                   return;
@@ -419,7 +400,7 @@ class SettingsPage extends ConsumerWidget {
                   context,
                   app,
                   title: Copy.of(context).parentCode,
-                  body: 'Enter the current parent code.',
+                  body: Copy.of(context).enterCurrentPin,
                   action: (pin, _) => app.submitPin(pin),
                 );
                 if (!ok || !context.mounted) return;
@@ -427,7 +408,7 @@ class SettingsPage extends ConsumerWidget {
                   context,
                   app,
                   title: Copy.of(context).parentCode,
-                  body: 'Set a new four-digit code.',
+                  body: Copy.of(context).setNewPinBody,
                   create: true,
                   action: (pin, again) => app.setNewPin(pin, again),
                 );
@@ -435,7 +416,7 @@ class SettingsPage extends ConsumerWidget {
             ),
             const SizedBox(height: AppSpace.s16),
             Text(
-              'Wrong-problem practice',
+              t.wrongProblems,
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: AppSpace.s8),
@@ -446,18 +427,18 @@ class SettingsPage extends ConsumerWidget {
             ),
             Text(
               settings.subscriptionActive
-                  ? 'Subscription is on for this account.'
-                  : 'A subscription is required before a child can practice missed problems.',
+                  ? t.subscriptionOn
+                  : t.subscriptionRequired,
             ),
             const SizedBox(height: AppSpace.s12),
             if (!settings.signedIn)
               const ParentSignInButton()
             else ...[
               if (!settings.subscriptionActive)
-                AppButton(label: 'Subscribe', onPressed: () => app.subscribe()),
+                AppButton(label: t.subscribe, onPressed: () => app.subscribe()),
               const SizedBox(height: AppSpace.s8),
               AppButton(
-                label: 'Sign out',
+                label: t.signOut,
                 secondary: true,
                 onPressed: () async {
                   final provider = settings.accountProvider;
@@ -484,7 +465,7 @@ class SettingsPage extends ConsumerWidget {
             ),
             const SizedBox(height: AppSpace.s16),
             Text(
-              'Printing and extra learners are included on this device.',
+              t.includedOnDevice,
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: AppSpace.s16),
@@ -508,7 +489,7 @@ class SettingsPage extends ConsumerWidget {
                   title: t.parentCode,
                   body: hasAccount
                       ? t.deleteAccountCode
-                      : 'Enter the parent code to delete everything on this device.',
+                      : t.enterPinToDeleteAll,
                   action: (pin, again) => hasAccount
                       ? app.deleteAccount(pin, again: again)
                       : app.wipeAll(pin, again: again),

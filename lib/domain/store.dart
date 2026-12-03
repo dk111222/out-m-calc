@@ -34,6 +34,7 @@ abstract class AppStore {
   Future<List<TrainingPractice>> readTraining(String learnerId, DateTime now);
   Future<String> readReportNote(String learnerId);
   Future<void> saveReportNote(String learnerId, String note);
+  Future<void> saveFeedback(String text, {String contact = ''});
   Future<SpeedConfig?> readSpeedSetup(String learnerId);
   Future<void> saveSpeedSetup(String learnerId, SpeedConfig config);
   Future<PracticeLevel> readPracticeLevel(String learnerId, String track);

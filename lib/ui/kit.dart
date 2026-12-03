@@ -303,7 +303,10 @@ void _cueKey(BuildContext context) {
   final scope = context
       .getElementForInheritedWidgetOfExactType<UncontrolledProviderScope>();
   if (scope == null) return;
-  final app = ProviderScope.containerOf(context, listen: false).read(appProvider);
+  final app = ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(appProvider);
   cueKey(app);
 }
 
@@ -925,7 +928,7 @@ class _AnswerEntryState extends State<AnswerEntry> {
                             _ModeSwitch(
                               extent: slot.extent,
                               selected: !handwriting,
-                              label: 'Switch to number keyboard',
+                              label: t.switchToNumbers,
                               onTap: () =>
                                   setState(() => answerByHandwriting = false),
                               child: const Text(
@@ -938,7 +941,7 @@ class _AnswerEntryState extends State<AnswerEntry> {
                             _ModeSwitch(
                               extent: slot.extent,
                               selected: handwriting,
-                              label: 'Switch to handwriting input',
+                              label: t.switchToHandwriting,
                               onTap: () {
                                 setState(() => answerByHandwriting = true);
                                 unawaited(
@@ -1428,6 +1431,7 @@ class StepperRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = Copy.of(context);
     final colors = AppColors.of(context);
     final index = steps.indexOf(value);
     return Padding(
@@ -1440,7 +1444,7 @@ class StepperRow extends StatelessWidget {
           _stepButton(
             context,
             icon: Icons.remove,
-            label: 'Decrease $label',
+            label: t.decrease(label),
             onPressed: index <= 0 ? null : () => onChanged(steps[index - 1]),
           ),
           SizedBox(
@@ -1454,7 +1458,7 @@ class StepperRow extends StatelessWidget {
           _stepButton(
             context,
             icon: Icons.add,
-            label: 'Increase $label',
+            label: t.increase(label),
             onPressed: index < 0 || index >= steps.length - 1
                 ? null
                 : () => onChanged(steps[index + 1]),

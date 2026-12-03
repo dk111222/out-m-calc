@@ -30,6 +30,8 @@ void main() {
     );
     final app = AppController(store: store, catalog: catalog);
     await app.boot();
+    tester.platformDispatcher.localeTestValue = const Locale('zh', 'CN');
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -45,7 +47,7 @@ void main() {
     await _settle(tester);
     await _shoot(tester, 'P01');
 
-    await tester.tap(find.text('Play as Guest'));
+    await tester.tap(find.text('以访客练习'));
     await _settle(tester);
     await tester.tap(find.text('我的'));
     await _settle(tester);

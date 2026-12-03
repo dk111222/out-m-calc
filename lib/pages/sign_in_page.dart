@@ -16,7 +16,7 @@ import '../ui/login_style.dart';
 ///
 /// Google and Apple use their official marks and button colors.
 /// Guest play stays on this device and does not collect a child's
-/// personal information. Copy on this page is simple English for a parent.
+/// personal information. The words follow the system language.
 class SignInPage extends ConsumerStatefulWidget {
   const SignInPage({super.key});
 
@@ -74,7 +74,7 @@ class _SignInPageState extends ConsumerState<SignInPage>
         body: SafeArea(
           child: Semantics(
             namesRoute: true,
-            label: 'Sign in',
+            label: Copy.of(context).signIn,
             explicitChildNodes: true,
             child: FadeTransition(
               opacity: _fade,
@@ -123,6 +123,7 @@ class _SignInPageState extends ConsumerState<SignInPage>
   }
 
   Widget _header(TargetPlatform platform) {
+    final t = Copy.of(context);
     return Column(
       children: [
         const _MathMark(),
@@ -134,14 +135,13 @@ class _SignInPageState extends ConsumerState<SignInPage>
         ),
         const SizedBox(height: LoginStyle.nameToHeadline),
         Text(
-          "Let's practice math!",
+          t.signInHeadline,
           textAlign: TextAlign.center,
           style: LoginStyle.headline(platform),
         ),
         const SizedBox(height: LoginStyle.headlineToSubtitle),
         Text(
-          'Every child\'s information stays on this device. '
-          'We do not collect any child\'s private information.',
+          t.signInPrivacyNote,
           textAlign: TextAlign.center,
           style: LoginStyle.subtitle(platform),
         ),
@@ -150,6 +150,7 @@ class _SignInPageState extends ConsumerState<SignInPage>
   }
 
   Widget _actions(TargetPlatform platform) {
+    final t = Copy.of(context);
     final locked = _busy != null;
     final google = _showGoogle(platform);
     final apple = _showApple(platform);
@@ -158,7 +159,7 @@ class _SignInPageState extends ConsumerState<SignInPage>
       children: [
         if (google)
           _LoginButton(
-            label: 'Continue with Google',
+            label: t.continueWithGoogle,
             busy: _busy == 'google',
             onPressed: locked ? null : _signInWithGoogle,
             background: LoginStyle.googleFill,
@@ -168,7 +169,7 @@ class _SignInPageState extends ConsumerState<SignInPage>
           ),
         if (apple)
           _LoginButton(
-            label: 'Continue with Apple',
+            label: t.continueWithApple,
             busy: _busy == 'apple',
             onPressed: locked ? null : _signInWithApple,
             background: LoginStyle.appleFill,
@@ -183,7 +184,7 @@ class _SignInPageState extends ConsumerState<SignInPage>
           ),
         if (google || apple) const SizedBox(height: LoginStyle.buttonGap),
         _LoginButton(
-          label: 'Play as Guest',
+          label: t.playAsGuest,
           busy: _busy == 'guest',
           quiet: true,
           onPressed: locked ? null : _signInAsGuest,
@@ -237,7 +238,7 @@ class _SignInPageState extends ConsumerState<SignInPage>
           onPressed: _busy == null
               ? () => context.go('/settings/privacy?from=sign-in')
               : null,
-          child: const Text('Privacy Policy'),
+          child: Text(Copy.of(context).privacyPolicy),
         ),
         Text('|', style: LoginStyle.dividerLabel(platform)),
         TextButton(
@@ -245,7 +246,7 @@ class _SignInPageState extends ConsumerState<SignInPage>
           onPressed: _busy == null
               ? () => context.go('/terms?from=sign-in')
               : null,
-          child: const Text('Terms of Service'),
+          child: Text(Copy.of(context).termsOfService),
         ),
       ],
     );
@@ -291,7 +292,7 @@ class _SignInPageState extends ConsumerState<SignInPage>
       if (!mounted) return;
       setState(() {
         _busy = null;
-        _error = 'Sign-in did not finish. Please try again.';
+        _error = Copy.of(context).signInTryAgain;
       });
     }
   }
@@ -311,7 +312,7 @@ class _SignInPageState extends ConsumerState<SignInPage>
       if (identity == null) {
         setState(() {
           _busy = null;
-          _error = 'Sign-in was canceled.';
+          _error = Copy.of(context).signInCanceled;
         });
         return;
       }
@@ -330,40 +331,34 @@ class _SignInPageState extends ConsumerState<SignInPage>
     } on SignInWithAppleAuthorizationException catch (error) {
       if (!mounted) return;
       final canceled = error.code == AuthorizationErrorCode.canceled;
+      final t = Copy.of(context);
       setState(() {
         _busy = null;
-        _error = canceled
-            ? 'Sign-in was canceled.'
-            : 'Sign-in did not finish. Please try again.';
+        _error = canceled ? t.signInCanceled : t.signInTryAgain;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _busy = null;
-        _error = 'Sign-in did not finish. Please try again.';
+        _error = Copy.of(context).signInTryAgain;
       });
     }
   }
 
   void _showError(String error) {
-    setState(() {
-      _busy = null;
-      _error = _englishError(error);
-    });
-  }
-
-  String _englishError(String error) {
+    final t = Copy.of(context);
     const zh = Copy('zh');
     const en = Copy('en');
-    if (error == zh.accountAlreadyOnDevice ||
-        error == en.accountAlreadyOnDevice) {
-      return 'This device already has an account. '
-          'A parent can delete it in Settings, then try again.';
-    }
-    if (error == zh.couldNotSave || error == en.couldNotSave) {
-      return 'We could not save the sign-in. Please try again.';
-    }
-    return 'Sign-in did not finish. Please try again.';
+    final message =
+        error == zh.accountAlreadyOnDevice || error == en.accountAlreadyOnDevice
+        ? t.signInAccountExists
+        : error == zh.couldNotSave || error == en.couldNotSave
+        ? t.signInSaveFailed
+        : t.signInTryAgain;
+    setState(() {
+      _busy = null;
+      _error = message;
+    });
   }
 }
 
@@ -554,14 +549,15 @@ class _LoginButtonState extends State<_LoginButton> {
                           child: Text(
                             widget.label,
                             textAlign: TextAlign.center,
-                            style: LoginStyle.button(
-                              platform,
-                              widget.foreground,
-                            ).copyWith(
-                              fontWeight: widget.quiet
-                                  ? FontWeight.w500
-                                  : FontWeight.w700,
-                            ),
+                            style:
+                                LoginStyle.button(
+                                  platform,
+                                  widget.foreground,
+                                ).copyWith(
+                                  fontWeight: widget.quiet
+                                      ? FontWeight.w500
+                                      : FontWeight.w700,
+                                ),
                           ),
                         ),
                         const SizedBox(width: LoginStyle.brandSlot),

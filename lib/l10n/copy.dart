@@ -2,6 +2,22 @@ import 'package:flutter/material.dart';
 
 import '../domain/core.dart';
 
+/// Chinese system languages use the Chinese interface.
+/// English, and every other system language, use English.
+String interfaceLanguageCode(Locale? locale) {
+  final code = locale?.languageCode.toLowerCase() ?? '';
+  return code == 'zh' ? 'zh' : 'en';
+}
+
+/// Picks the interface locale the app can actually draw.
+Locale resolveInterfaceLocale(Locale? locale, Iterable<Locale> supported) {
+  final code = interfaceLanguageCode(locale);
+  for (final item in supported) {
+    if (item.languageCode == code) return item;
+  }
+  return Locale(code);
+}
+
 class Copy {
   const Copy(this.language);
 
@@ -245,10 +261,8 @@ class Copy {
   String get handwritingPreparing => pick('正在准备手写。', 'Preparing handwriting.');
   String get handwritingNeedsDownload =>
       pick('手写识别没有准备好。', 'Handwriting is not ready.');
-  String get handwritingNeedsNetwork => pick(
-    '手写需要联网激活。',
-    'Handwriting needs a network connection to activate.',
-  );
+  String get handwritingNeedsNetwork =>
+      pick('手写需要联网激活。', 'Handwriting needs a network connection to activate.');
   String get handwritingUnclear =>
       pick('没看清，再写一次。', 'Could not read that. Write it again.');
   String get undo => pick('回退', 'Undo');
@@ -290,6 +304,16 @@ class Copy {
   );
   String get practiceSettings => pick('练习设置', 'Practice settings');
   String get privacyPolicy => pick('隐私政策', 'Privacy policy');
+  String get feedback => pick('问题反馈', 'Feedback');
+  String get feedbackBody => pick(
+    '写下练习或账号上遇到的问题。内容记在这台设备上。',
+    'Write what went wrong with practice or the account. It stays on this device.',
+  );
+  String get feedbackHint => pick('请描述遇到的问题', 'Describe the problem');
+  String get feedbackContact => pick('联系方式（选填）', 'Contact (optional)');
+  String get feedbackSend => pick('提交', 'Send');
+  String get feedbackSaved => pick('已记下，谢谢。', 'Saved. Thank you.');
+  String get feedbackAgain => pick('再写一条', 'Write another');
   String get userAgreement => pick('用户协议', 'User agreement');
   String get clearData => pick('清除数据', 'Clear data');
   String get clearDataBody => pick(
@@ -409,6 +433,117 @@ class Copy {
   String masteredTitle(String title) => pick('已掌握 $title', 'Mastered $title');
   String speedBestTitle(int count) =>
       pick('速算个人最好：$count 题正确', 'Speed Drill personal best: $count correct');
+  String get signInHeadline => pick('来练习口算吧！', "Let's practice math!");
+  String get signInPrivacyNote => pick(
+    '每个孩子的信息都留在这台设备上。我们不收集孩子的私人信息。',
+    'Every child\'s information stays on this device. '
+        'We do not collect any child\'s private information.',
+  );
+  String get continueWithGoogle => pick('使用 Google 继续', 'Continue with Google');
+  String get continueWithApple => pick('使用 Apple 继续', 'Continue with Apple');
+  String get playAsGuest => pick('以访客练习', 'Play as Guest');
+  String get termsOfService => pick('服务条款', 'Terms of Service');
+  String get signInCanceled => pick('登录已取消。', 'Sign-in was canceled.');
+  String get signInTryAgain =>
+      pick('登录没有完成。请再试一次。', 'Sign-in did not finish. Please try again.');
+  String get signInSaveFailed =>
+      pick('登录没能保存。请再试一次。', 'We could not save the sign-in. Please try again.');
+  String get signInAccountExists => pick(
+    '这台设备上已有账号。家长可以在设置里删除后再试。',
+    'This device already has an account. '
+        'A parent can delete it in Settings, then try again.',
+  );
+  String get homeRecords => pick('记录', 'Records');
+  String get homeMistakes => pick('错题', 'Mistakes');
+  String get homeCheckWork => pick('批改', 'Check work');
+  String get switchToNumbers => pick('切换到数字键盘', 'Switch to number keyboard');
+  String get switchToHandwriting =>
+      pick('切换到手写输入', 'Switch to handwriting input');
+  String decrease(String label) => pick('减少$label', 'Decrease $label');
+  String increase(String label) => pick('增加$label', 'Increase $label');
+  String get wrongAnswerReview => pick('错题讲解', 'Wrong Answer Review');
+  String get yourAnswerTitle => pick('你的答案', 'Your Answer');
+  String get correctAnswerTitle => pick('正确答案', 'Correct Answer');
+  String get markMasteredAction => pick('标为已掌握', 'Mark as Mastered');
+  String get subscribe => pick('订阅', 'Subscribe');
+  String get wrongPracticeParent => pick(
+    '错题练习需要家长登录并订阅。请家长在设置里打开。',
+    'Wrong-problem practice needs a parent sign-in and a subscription. Ask a parent to turn it on in Settings.',
+  );
+  String get wrongPracticeSubscription => pick(
+    '错题练习需要订阅。学技巧和速算不需要。订阅只记在这台设备上。',
+    'Wrong-problem practice is a subscription. Lessons and speed drills stay available without it. The subscription is recorded on this device.',
+  );
+  String get subscriptionOn =>
+      pick('这个账号已订阅。', 'Subscription is on for this account.');
+  String get subscriptionRequired => pick(
+    '孩子练习错题前需要订阅。',
+    'A subscription is required before a child can practice missed problems.',
+  );
+  String get setPin => pick('设置一个四位密码。', 'Set a four-digit code.');
+  String get enterCurrentPin =>
+      pick('输入现在的家长密码。', 'Enter the current parent code.');
+  String get setNewPinBody => pick('设置一个新的四位密码。', 'Set a new four-digit code.');
+  String get includedOnDevice => pick(
+    '打印和更多孩子档案已包含在这台设备上。',
+    'Printing and extra learners are included on this device.',
+  );
+  String get enterPinToDeleteAll => pick(
+    '输入家长密码，删除这台设备上的全部数据。',
+    'Enter the parent code to delete everything on this device.',
+  );
+  String get signInFirst => pick('请先登录。', 'Sign in first.');
+  String get createAccountFirst => pick('请先创建账号。', 'Create an account first.');
+  String get emailNotOnDevice =>
+      pick('这个邮箱不是这台设备上的账号。', 'That email is not the account on this device.');
+  String get passwordMismatch => pick('密码不对。', 'That password does not match.');
+  String get enterEmail => pick('请输入邮箱地址。', 'Enter an email address.');
+  String get passwordTooShort =>
+      pick('至少 8 个字符。', 'Use at least 8 characters.');
+  String get passwordsDoNotMatch =>
+      pick('两次密码不一致。', 'Those passwords do not match.');
+  String get deviceHasAccount =>
+      pick('这台设备上已有账号。', 'This device already has an account.');
+  String get photoGradeTitle => pick('拍照批改', 'Photo grade');
+  String get gradeThisPage => pick('批改这一页', 'Grade this page');
+  String get saveAndCollect => pick('保存并收录错题', 'Save & Collect Errors');
+  String get gradingPage => pick('正在批改这一页…', 'Grading this page…');
+  String get dragCorners => pick(
+    '把四角拖到纸的边上，再批改。',
+    'Drag the corners onto the paper, then grade the page.',
+  );
+  String get takeHomeworkPhoto =>
+      pick('拍一张作业。', 'Take a photo of a homework page.');
+  String get cameraOff => pick(
+    '相机权限关着。请在系统设置里允许 StepMath 使用相机，然后再拍。',
+    'Camera access is off. Allow the camera for StepMath in Settings, then try the photo again.',
+  );
+  String get cameraFailed =>
+      pick('相机打不开。再试一次。', 'The camera could not open. Try again.');
+  String get noProblemsOnPhoto => pick(
+    '这页没有认出题目。换一张更清楚的照片。',
+    'No problems were found on this page. Try a clearer photo.',
+  );
+  String get photoSaved =>
+      pick('已保存。错题在错题本里。', 'Saved. Missed problems are in the mistake book.');
+  String get couldNotReadLine => pick('没看清', 'Could not read');
+  String get lineCorrect => pick('正确', 'Correct');
+  String get lineNotCorrect => pick('不正确', 'Not correct');
+  String lineAnswer(String value) => pick('答案：$value', 'Answer: $value');
+  String lineRight(String value) => pick('正确：$value', 'Correct: $value');
+  String get photoNeedsNetwork => pick(
+    '网络请求失败，拍照批改需要联网。',
+    'Network request failed, photo grading requires internet.',
+  );
+  String get photoNotSetUp =>
+      pick('这台设备还不能拍照批改。', 'Photo grading is not set up on this device.');
+  String get photoGradeUnreadable => pick(
+    '批改结果读不出来。再拍一次。',
+    'The grading result could not be read. Try the photo again.',
+  );
+  String get photoGradeFailed =>
+      pick('批改没有完成。再试一次。', 'Photo grading could not finish. Try again.');
+  String get ok => pick('好', 'OK');
 }
 
 class CopyDelegate extends LocalizationsDelegate<Copy> {

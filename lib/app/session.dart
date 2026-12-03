@@ -40,7 +40,8 @@ class AppController extends ChangeNotifier {
   bool childMode = false;
   String? activeLearnerId;
   DeviceSettings settings = DeviceSettings.fresh();
-  Copy get copy => Copy(settings.language);
+  Copy get copy =>
+      Copy(interfaceLanguageCode(PlatformDispatcher.instance.locale));
   List<Learner> learners = [];
   Map<String, SpeedConfig> speedSetups = {};
   Map<String, PracticeLevel> practiceLevels = {};
@@ -161,7 +162,8 @@ class AppController extends ChangeNotifier {
     if (childMode) {
       return _routeOpen(loc, childOk) ? null : '/child';
     }
-    if (loc == '/adult' || loc == '/loading' || loc == '/start') return '/child';
+    if (loc == '/adult' || loc == '/loading' || loc == '/start')
+      return '/child';
     return null;
   }
 
@@ -212,7 +214,9 @@ class AppController extends ChangeNotifier {
     for (final learner in learners) {
       for (final track in const ['daily', 'speed']) {
         final saved = await store.readPracticeLevel(learner.id, track);
-        if (saved.level != 0 || saved.perfectStreak != 0 || saved.lowStreak != 0) {
+        if (saved.level != 0 ||
+            saved.perfectStreak != 0 ||
+            saved.lowStreak != 0) {
           next['${learner.id}:$track'] = saved;
         }
       }
@@ -228,10 +232,10 @@ class AppController extends ChangeNotifier {
   Future<void> advancePracticeLevel(SpeedView done) async {
     final track = practiceLevelTrack(done.recordType);
     if (track == null) return;
-    final next = practiceLevelFor(done.learnerId, track).afterRound(
-      correct: done.correct,
-      answered: done.answered,
-    );
+    final next = practiceLevelFor(
+      done.learnerId,
+      track,
+    ).afterRound(correct: done.correct, answered: done.answered);
     practiceLevels = {...practiceLevels, '${done.learnerId}:$track': next};
     try {
       await store.savePracticeLevel(done.learnerId, track, next);
@@ -681,12 +685,14 @@ class AppController extends ChangeNotifier {
   }) async {
     final normalized = email.trim().toLowerCase();
     final emailError = accountEmailError(normalized);
-    if (emailError != null) return emailError;
+    if (emailError != null) return copy.enterEmail;
     final passwordError = newPasswordError(password, again);
-    if (passwordError != null) return passwordError;
-    if (settings.accountEmail != null) {
-      return 'This device already has an account.';
+    if (passwordError != null) {
+      return password.length < 8
+          ? copy.passwordTooShort
+          : copy.passwordsDoNotMatch;
     }
+    if (settings.accountEmail != null) return copy.deviceHasAccount;
     final salt = newSalt();
     settings = settings.copyWith(
       accountEmail: normalized,
@@ -713,15 +719,13 @@ class AppController extends ChangeNotifier {
   }) async {
     final normalized = email.trim().toLowerCase();
     final emailError = accountEmailError(normalized);
-    if (emailError != null) return emailError;
-    if (settings.accountEmail == null) return 'Create an account first.';
-    if (normalized != settings.accountEmail) {
-      return 'That email is not the account on this device.';
-    }
+    if (emailError != null) return copy.enterEmail;
+    if (settings.accountEmail == null) return copy.createAccountFirst;
+    if (normalized != settings.accountEmail) return copy.emailNotOnDevice;
     if (settings.accountSalt == null ||
         hashPin(password, settings.accountSalt!) !=
             settings.accountPasswordHash) {
-      return 'That password does not match.';
+      return copy.passwordMismatch;
     }
     settings = settings.copyWith(
       signedIn: true,
@@ -803,7 +807,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<String?> subscribe() async {
-    if (!settings.signedIn) return 'Sign in first.';
+    if (!settings.signedIn) return copy.signInFirst;
     settings = settings.copyWith(
       subscriptionActive: true,
       updatedAt: clock.now().toUtc(),
@@ -1834,12 +1838,7 @@ class SpeedController extends ChangeNotifier {
       ('daily', '3') => buildGradeThreeDaily(_rng),
       ('daily', '4') => buildGradeFourDaily(_rng),
       ('daily', '5') => buildGradeFiveDaily(_rng),
-      _ => buildSpeedQueue(
-        counted,
-        learner.grade,
-        _rng,
-        level: practice.level,
-      ),
+      _ => buildSpeedQueue(counted, learner.grade, _rng, level: practice.level),
     };
     if (recordType == 'daily' &&
         practice.level > 0 &&

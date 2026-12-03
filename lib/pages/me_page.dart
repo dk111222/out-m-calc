@@ -637,6 +637,119 @@ class AccountSettingsPage extends ConsumerWidget {
   }
 }
 
+class FeedbackPage extends ConsumerStatefulWidget {
+  const FeedbackPage({super.key});
+
+  @override
+  ConsumerState<FeedbackPage> createState() => _FeedbackPageState();
+}
+
+class _FeedbackPageState extends ConsumerState<FeedbackPage> {
+  final _text = TextEditingController();
+  final _contact = TextEditingController();
+  var _busy = false;
+  var _saved = false;
+
+  @override
+  void dispose() {
+    _text.dispose();
+    _contact.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final text = _text.text.trim();
+    if (text.isEmpty || _busy) return;
+    setState(() => _busy = true);
+    try {
+      await ref.read(appProvider).store.saveFeedback(
+        text,
+        contact: _contact.text.trim(),
+      );
+      if (!mounted) return;
+      _text.clear();
+      _contact.clear();
+      setState(() {
+        _busy = false;
+        _saved = true;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      showPlatformMessage(context, Copy.of(context).couldNotSave);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Copy.of(context);
+    return PageFrame(
+      title: t.feedback,
+      leading: IconButton(
+        tooltip: t.back,
+        onPressed: () => context.go('/prefs'),
+        icon: const Icon(Icons.arrow_back),
+      ),
+      body: _saved
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  t.feedbackSaved,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: AppSpace.s16),
+                AppButton(
+                  label: t.feedbackAgain,
+                  secondary: true,
+                  onPressed: () => setState(() => _saved = false),
+                ),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(t.feedbackBody),
+                const SizedBox(height: AppSpace.s16),
+                TextField(
+                  controller: _text,
+                  minLines: 5,
+                  maxLines: 8,
+                  maxLength: 400,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: InputDecoration(
+                    hintText: t.feedbackHint,
+                    alignLabelWithHint: true,
+                  ),
+                ),
+                const SizedBox(height: AppSpace.s12),
+                TextField(
+                  controller: _contact,
+                  maxLength: 80,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: InputDecoration(
+                    hintText: t.feedbackContact,
+                    counterText: '',
+                  ),
+                ),
+                const SizedBox(height: AppSpace.s16),
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _text,
+                  builder: (context, value, _) {
+                    final ready = value.text.trim().isNotEmpty;
+                    return AppButton(
+                      label: t.feedbackSend,
+                      busy: _busy,
+                      onPressed: ready ? _submit : null,
+                    );
+                  },
+                ),
+              ],
+            ),
+    );
+  }
+}
+
 class AboutPage extends StatelessWidget {
   const AboutPage({super.key});
 

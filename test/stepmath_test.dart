@@ -900,8 +900,8 @@ void main() {
     expect(find.widgetWithText(FilledButton, '提交'), findsNothing);
     expect(find.text('123'), findsOneWidget);
     expect(find.byIcon(Icons.draw), findsOneWidget);
-    final number = find.bySemanticsLabel('Switch to number keyboard');
-    final handwriting = find.bySemanticsLabel('Switch to handwriting input');
+    final number = find.bySemanticsLabel('切换到数字键盘');
+    final handwriting = find.bySemanticsLabel('切换到手写输入');
     expect(number, findsOneWidget);
     expect(handwriting, findsOneWidget);
     expect(tester.getSize(number), const Size(36, 36));
@@ -930,7 +930,7 @@ void main() {
     expect(tester.widget<Icon>(find.byIcon(Icons.draw)).size, 20);
     expect(
       IconTheme.of(tester.element(find.byIcon(Icons.draw))).color,
-      const Color(0xFF8A7566),
+      const Color(0xFFA89888),
     );
     expect(find.byIcon(Icons.backspace_outlined), findsOneWidget);
     semantics.dispose();
@@ -960,7 +960,7 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.bySemanticsLabel('Switch to handwriting input'));
+    await tester.tap(find.bySemanticsLabel('切换到手写输入'));
     await tester.pump();
     expect(find.byType(Keypad), findsNothing);
     expect(find.byType(HandwritingPad), findsOneWidget);
@@ -972,7 +972,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    await tester.tap(find.bySemanticsLabel('Switch to number keyboard'));
+    await tester.tap(find.bySemanticsLabel('切换到数字键盘'));
     await tester.pump();
     expect(find.byType(Keypad), findsOneWidget);
     expect(find.byType(HandwritingPad), findsNothing);
@@ -1439,23 +1439,21 @@ void main() {
       (streakBox.decoration as BoxDecoration).color,
       isNot(const Color(0xFFFFF4CC)),
     );
-    final records = tester.getRect(find.text('Records'));
-    final mistakes = tester.getRect(find.text('Mistakes'));
-    final check = tester.getRect(find.text('Check work'));
+    final records = tester.getRect(find.text('记录'));
+    final mistakes = tester.getRect(find.text('错题'));
+    final check = tester.getRect(find.text('批改'));
     expect(records.top, greaterThan(avatar.bottom));
     expect((records.top - mistakes.top).abs(), lessThan(2));
     expect((mistakes.top - check.top).abs(), lessThan(2));
     expect(records.height, lessThan(22));
     expect(mistakes.height, lessThan(22));
     expect(check.height, lessThan(22));
-    expect(tester.widget<Text>(find.text('Records')).maxLines, 1);
-    expect(tester.widget<Text>(find.text('Mistakes')).maxLines, 1);
-    expect(tester.widget<Text>(find.text('Check work')).maxLines, 1);
-    expect(check.right - records.left, greaterThan(280));
+    expect(tester.widget<Text>(find.text('记录')).maxLines, 1);
+    expect(tester.widget<Text>(find.text('错题')).maxLines, 1);
+    expect(tester.widget<Text>(find.text('批改')).maxLines, 1);
+    expect(check.right - records.left, greaterThan(240));
     final recordsTap = tester.getSize(
-      find
-          .ancestor(of: find.text('Records'), matching: find.byType(InkWell))
-          .first,
+      find.ancestor(of: find.text('记录'), matching: find.byType(InkWell)).first,
     );
     expect(recordsTap.height, greaterThanOrEqualTo(48));
     await tester.drag(
@@ -1486,31 +1484,25 @@ void main() {
 
     await show(TargetPlatform.android);
     await tester.pump(const Duration(milliseconds: 300));
-    final headline = tester.widget<Text>(find.text("Let's practice math!"));
+    final headline = tester.widget<Text>(find.text('来练习口算吧！'));
     expect(headline.textAlign, TextAlign.center);
-    expect(find.text('Continue with Google'), findsOneWidget);
-    expect(find.text('Continue with Apple'), findsNothing);
+    expect(find.text('使用 Google 继续'), findsOneWidget);
+    expect(find.text('使用 Apple 继续'), findsNothing);
     expect(find.text('or'), findsNothing);
-    expect(find.text('Play as Guest'), findsOneWidget);
-    expect(
-      find.text(
-        'Every child\'s information stays on this device. '
-        'We do not collect any child\'s private information.',
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('Privacy Policy'), findsOneWidget);
-    expect(find.text('Terms of Service'), findsOneWidget);
-    expect(find.text('使用 Google 登录'), findsNothing);
-    expect(find.text('通过 Apple 登录'), findsNothing);
+    expect(find.text('以访客练习'), findsOneWidget);
+    expect(find.text('每个孩子的信息都留在这台设备上。我们不收集孩子的私人信息。'), findsOneWidget);
+    expect(find.text('隐私政策'), findsOneWidget);
+    expect(find.text('服务条款'), findsOneWidget);
+    expect(find.text('Continue with Google'), findsNothing);
+    expect(find.text('Continue with Apple'), findsNothing);
 
     await show(TargetPlatform.iOS);
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text("Let's practice math!"), findsOneWidget);
-    expect(find.text('Continue with Google'), findsNothing);
-    expect(find.text('Continue with Apple'), findsOneWidget);
+    expect(find.text('来练习口算吧！'), findsOneWidget);
+    expect(find.text('使用 Google 继续'), findsNothing);
+    expect(find.text('使用 Apple 继续'), findsOneWidget);
     expect(find.text('or'), findsNothing);
-    expect(find.text('Play as Guest'), findsOneWidget);
+    expect(find.text('以访客练习'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -1728,6 +1720,21 @@ void main() {
       expect(drill.every((problem) => problem.prompt.contains('+')), isTrue);
     },
   );
+
+  test('the interface language follows the system', () {
+    expect(interfaceLanguageCode(const Locale('zh')), 'zh');
+    expect(interfaceLanguageCode(const Locale('zh', 'CN')), 'zh');
+    expect(
+      interfaceLanguageCode(
+        const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
+      ),
+      'zh',
+    );
+    expect(interfaceLanguageCode(const Locale('en', 'US')), 'en');
+    expect(interfaceLanguageCode(const Locale('en', 'GB')), 'en');
+    expect(interfaceLanguageCode(const Locale('fr', 'FR')), 'en');
+    expect(interfaceLanguageCode(null), 'en');
+  });
 
   test('a problem is spoken in the system language', () {
     expect(spokenPrompt('8 + 7'), '八加七');
@@ -2447,48 +2454,41 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Wrong Answer Review'), findsOneWidget);
+    expect(find.text('错题讲解'), findsOneWidget);
     expect(find.text('13 + 2 = ?'), findsOneWidget);
-    expect(find.text('Your Answer'), findsOneWidget);
+    expect(find.text('你的答案'), findsOneWidget);
     expect(find.text('14'), findsOneWidget);
-    expect(find.text('Correct Answer'), findsOneWidget);
+    expect(find.text('正确答案'), findsOneWidget);
     expect(find.text('15'), findsOneWidget);
+    expect(find.text('第 1 步：从 13 开始，往上数 2 个数：14、15。'), findsOneWidget);
+    expect(find.text('第 2 步：13 加 2 等于 15。'), findsOneWidget);
+    expect(find.text('关闭'), findsOneWidget);
+    expect(find.text('标为已掌握'), findsOneWidget);
     expect(
-      find.text('Step 1: Start at 13, count up 2 numbers: 14, 15.'),
-      findsOneWidget,
-    );
-    expect(find.text('Step 2: 13 plus 2 equals 15.'), findsOneWidget);
-    expect(find.text('Close'), findsOneWidget);
-    expect(find.text('Mark as Mastered'), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.text('Wrong Answer Review')).dy,
+      tester.getTopLeft(find.text('错题讲解')).dy,
       lessThan(tester.getTopLeft(find.text('13 + 2 = ?')).dy),
     );
     expect(
       tester.getTopLeft(find.text('13 + 2 = ?')).dy,
-      lessThan(tester.getTopLeft(find.text('Your Answer')).dy),
+      lessThan(tester.getTopLeft(find.text('你的答案')).dy),
     );
     expect(
-      tester.getTopLeft(find.text('Your Answer')).dy,
+      tester.getTopLeft(find.text('你的答案')).dy,
       lessThan(tester.getTopLeft(find.text('14')).dy),
     );
     expect(
-      tester.getTopLeft(find.text('Your Answer')).dy,
-      lessThan(tester.getTopLeft(find.text('Correct Answer')).dy),
+      tester.getTopLeft(find.text('你的答案')).dy,
+      lessThan(tester.getTopLeft(find.text('正确答案')).dy),
     );
     expect(
-      tester.getTopLeft(find.text('Correct Answer')).dy,
+      tester.getTopLeft(find.text('正确答案')).dy,
       lessThan(
-        tester
-            .getTopLeft(
-              find.text('Step 1: Start at 13, count up 2 numbers: 14, 15.'),
-            )
-            .dy,
+        tester.getTopLeft(find.text('第 1 步：从 13 开始，往上数 2 个数：14、15。')).dy,
       ),
     );
     expect(
-      tester.getCenter(find.text('Close')).dx,
-      lessThan(tester.getCenter(find.text('Mark as Mastered')).dx),
+      tester.getCenter(find.text('关闭')).dx,
+      lessThan(tester.getCenter(find.text('标为已掌握')).dx),
     );
   });
 

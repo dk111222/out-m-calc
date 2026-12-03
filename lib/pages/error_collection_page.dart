@@ -1099,8 +1099,13 @@ class ErrorItemDetailDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = Copy.of(context);
     final colors = AppColors.of(context);
-    final review = mistakeReview(item.question, item.rightAnswer);
+    final review = mistakeReview(
+      item.question,
+      item.rightAnswer,
+      language: t.language,
+    );
     final title = Theme.of(context).textTheme.titleMedium?.copyWith(
       fontWeight: FontWeight.w600,
       fontFeatures: const [],
@@ -1131,7 +1136,7 @@ class ErrorItemDetailDialog extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Wrong Answer Review',
+                  t.wrongAnswerReview,
                   textAlign: TextAlign.center,
                   style: title,
                 ),
@@ -1144,14 +1149,14 @@ class ErrorItemDetailDialog extends StatelessWidget {
                 _AnswerBlock(
                   fill: _wrongFill,
                   ink: _wrongInk,
-                  label: 'Your Answer',
+                  label: t.yourAnswerTitle,
                   value: item.userAnswer,
                 ),
                 const SizedBox(height: AppSpace.s12),
                 _AnswerBlock(
                   fill: _correctFill,
                   ink: _correctInk,
-                  label: 'Correct Answer',
+                  label: t.correctAnswerTitle,
                   value: item.rightAnswer,
                 ),
                 const SizedBox(height: AppSpace.s12),
@@ -1178,7 +1183,7 @@ class ErrorItemDetailDialog extends StatelessWidget {
                   children: [
                     Expanded(
                       child: _ReviewAction(
-                        label: 'Close',
+                        label: t.close,
                         filled: false,
                         onPressed: () => Navigator.pop(context),
                       ),
@@ -1187,7 +1192,7 @@ class ErrorItemDetailDialog extends StatelessWidget {
                       const SizedBox(width: AppSpace.s12),
                       Expanded(
                         child: _ReviewAction(
-                          label: 'Mark as Mastered',
+                          label: t.markMasteredAction,
                           filled: true,
                           onPressed: () {
                             Navigator.pop(context);

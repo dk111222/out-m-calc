@@ -134,6 +134,7 @@ class HiveAppStore implements AppStore {
           key,
     ];
     if (notes.isNotEmpty) await _settings.deleteAll(notes);
+    await _settings.delete('feedback');
     await _settings.delete('device');
     await _settings.put('device', _settingsToMap(DeviceSettings.fresh()));
   }
@@ -553,6 +554,33 @@ class HiveAppStore implements AppStore {
       return;
     }
     await _settings.put('report-note:$learnerId', {'text': text});
+  }
+
+  @override
+  Future<void> saveFeedback(String text, {String contact = ''}) async {
+    final note = text.trim();
+    if (note.isEmpty) return;
+    final raw = _settings.get('feedback');
+    final items = <Map<String, String>>[
+      {
+        'text': note,
+        'contact': contact.trim(),
+        'at': DateTime.now().toUtc().toIso8601String(),
+      },
+    ];
+    final previous = raw?['items'];
+    if (previous is List) {
+      for (final item in previous) {
+        if (items.length >= 30) break;
+        if (item is! Map) continue;
+        items.add({
+          'text': item['text'] as String? ?? '',
+          'contact': item['contact'] as String? ?? '',
+          'at': item['at'] as String? ?? '',
+        });
+      }
+    }
+    await _settings.put('feedback', {'items': items});
   }
 
   @override

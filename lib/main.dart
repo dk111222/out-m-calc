@@ -1,3 +1,5 @@
+import 'dart:ui' show PlatformDispatcher;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -21,9 +23,7 @@ final routerProvider = Provider<GoRouter>((ref) {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-  ]);
+  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   DevicePaths.install();
   // The Android window stays up until this returns. The first Flutter frame
   // is already sign-in or home.
@@ -70,7 +70,10 @@ class StartupFailed extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'StepMath 打不开。',
+                  interfaceLanguageCode(PlatformDispatcher.instance.locale) ==
+                          'zh'
+                      ? 'StepMath 打不开。'
+                      : 'StepMath could not open.',
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
                 const SizedBox(height: 16),
@@ -100,11 +103,10 @@ class StepMathApp extends ConsumerWidget {
       designSize: const Size(390, 844),
       minTextAdapt: false,
       builder: (context, child) {
-        final code = app.settings.language == 'en' ? 'en' : 'zh';
         return MaterialApp.router(
           title: 'StepMath',
           debugShowCheckedModeBanner: false,
-          locale: Locale(code),
+          localeResolutionCallback: resolveInterfaceLocale,
           supportedLocales: const [Locale('zh'), Locale('en')],
           localizationsDelegates: const [
             CopyDelegate(),
