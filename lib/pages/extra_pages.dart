@@ -705,8 +705,8 @@ class TermsPage extends StatelessWidget {
         children: [
           Text(
             t.pick(
-              'StepMath 给家长或老师在这台设备上给孩子练习口算。可以选择 Google（Android 手机）、Apple（iPhone）或本地游客登录。',
-              'StepMath lets a parent or teacher practice mental math with a child on this device. Sign in with Google on an Android phone, with Apple on an iPhone, or as a local guest.',
+              'Sumlet 给家长或老师在这台设备上给孩子练习口算。可以选择 Google（Android 手机）、Apple（iPhone）或本地游客登录。',
+              'Sumlet lets a parent or teacher practice mental math with a child on this device. Sign in with Google on an Android phone, with Apple on an iPhone, or as a local guest.',
             ),
           ),
           const SizedBox(height: AppSpace.s12),
@@ -760,8 +760,8 @@ class PrivacyPage extends StatelessWidget {
         children: [
           Text(
             Copy.of(context).pick(
-              'StepMath 把练习存在这台设备上。学技巧和速算不需要账号。错题练习需要家长登录：Android 使用 Google，iPhone 使用 Apple。登录只留在这台设备上。设置里的「删除账号」会清掉这个登录、孩子和练习。',
-              'StepMath stores practice on this device. Lessons and speed drills do not ask for an account. Wrong-problem practice asks a parent to sign in: Android uses Google, and iPhone uses Apple. That sign-in stays on this device. Delete account in Settings removes the sign-in, the children, and the practice.',
+              'Sumlet 把练习存在这台设备上。学技巧和速算不需要账号。错题练习需要家长登录：Android 使用 Google，iPhone 使用 Apple。登录只留在这台设备上。设置里的「删除账号」会清掉这个登录、孩子和练习。',
+              'Sumlet stores practice on this device. Lessons and speed drills do not ask for an account. Wrong-problem practice asks a parent to sign in: Android uses Google, and iPhone uses Apple. That sign-in stays on this device. Delete account in Settings removes the sign-in, the children, and the practice.',
             ),
           ),
           const SizedBox(height: AppSpace.s12),

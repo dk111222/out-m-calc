@@ -5,7 +5,7 @@
     <!-- The handwriting model downloads once. Reading then stays on the device. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="StepMath"
+        android:label="Sumlet"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:localeConfig="@xml/locales_config">

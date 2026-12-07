@@ -766,7 +766,7 @@ class AboutPage extends StatelessWidget {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('StepMath', style: Theme.of(context).textTheme.titleMedium),
+          Text('Sumlet', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: AppSpace.s8),
           const Text('1.0.0'),
           const SizedBox(height: AppSpace.s16),

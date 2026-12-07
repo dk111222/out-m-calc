@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 640 640" role="img" aria-label="Sumlet">
+  <rect width="640" height="640" rx="96" fill="#FFF4CC"/>
+  <rect x="56" y="56" width="248" height="248" rx="48" fill="#A8E6CF"/>
+  <rect x="336" y="56" width="248" height="248" rx="48" fill="#A7D8F5"/>
+  <rect x="56" y="336" width="248" height="248" rx="48" fill="#FFC5A8"/>
+  <rect x="336" y="336" width="248" height="248" rx="48" fill="#D4C2F5"/>
+  <g fill="#355070">
+    <g transform="translate(180 180)">
+      <rect x="-62" y="-18" width="124" height="36" rx="18"/>
+      <rect x="-18" y="-62" width="36" height="124" rx="18"/>
+    </g>
+    <g transform="translate(460 180)">
+      <rect x="-62" y="-18" width="124" height="36" rx="18"/>
+    </g>
+    <g transform="translate(180 460) rotate(45)">
+      <rect x="-66" y="-16" width="132" height="32" rx="16"/>
+    </g>
+    <g transform="translate(180 460) rotate(-45)">
+      <rect x="-66" y="-16" width="132" height="32" rx="16"/>
+    </g>
+    <g transform="translate(460 460)">
+      <rect x="-52" y="-14" width="104" height="28" rx="14"/>
+      <circle cy="-52" r="16"/>
+      <circle cy="52" r="16"/>
+    </g>
+  </g>
+</svg>

@@ -12,7 +12,7 @@
 		<string>zh-Hans</string>
 	</array>
 	<key>CFBundleDisplayName</key>
-	<string>StepMath</string>
+	<string>Sumlet</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -53,9 +53,9 @@
 		</dict>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>StepMath uses the camera for a math page or a profile photo. The photo stays on this device.</string>
+	<string>Sumlet uses the camera for a math page or a profile photo. The photo stays on this device.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>StepMath uses a photo for a math page or a profile picture. The photo stays on this device.</string>
+	<string>Sumlet uses a photo for a math page or a profile picture. The photo stays on this device.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

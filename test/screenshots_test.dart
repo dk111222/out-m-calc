@@ -41,7 +41,7 @@ void main() {
           storeProvider.overrideWithValue(store),
           appProvider.overrideWith((ref) => app),
         ],
-        child: const StepMathApp(),
+        child: const SumletApp(),
       ),
     );
     await _settle(tester);

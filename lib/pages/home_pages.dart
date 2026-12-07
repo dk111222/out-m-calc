@@ -31,7 +31,7 @@ class LoadingPage extends ConsumerWidget {
     final app = ref.watch(appProvider);
     final t = Copy.of(context);
     return PageFrame(
-      title: 'StepMath',
+      title: 'Sumlet',
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -60,7 +60,7 @@ class StartPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = Copy.of(context);
     return PageFrame(
-      title: 'StepMath',
+      title: 'Sumlet',
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

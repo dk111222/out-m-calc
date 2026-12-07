@@ -46,7 +46,7 @@ Future<Widget> _openApp() async {
         storeProvider.overrideWithValue(store),
         appProvider.overrideWith((ref) => app),
       ],
-      child: const StepMathApp(),
+      child: const SumletApp(),
     );
   } catch (error, stack) {
     debugPrint('$error\n$stack');
@@ -72,8 +72,8 @@ class StartupFailed extends StatelessWidget {
                 Text(
                   interfaceLanguageCode(PlatformDispatcher.instance.locale) ==
                           'zh'
-                      ? 'StepMath 打不开。'
-                      : 'StepMath could not open.',
+                      ? 'Sumlet 打不开。'
+                      : 'Sumlet could not open.',
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
                 const SizedBox(height: 16),
@@ -87,8 +87,8 @@ class StartupFailed extends StatelessWidget {
   }
 }
 
-class StepMathApp extends ConsumerWidget {
-  const StepMathApp({super.key});
+class SumletApp extends ConsumerWidget {
+  const SumletApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -104,7 +104,7 @@ class StepMathApp extends ConsumerWidget {
       minTextAdapt: false,
       builder: (context, child) {
         return MaterialApp.router(
-          title: 'StepMath',
+          title: 'Sumlet',
           debugShowCheckedModeBanner: false,
           localeResolutionCallback: resolveInterfaceLocale,
           supportedLocales: const [Locale('zh'), Locale('en')],

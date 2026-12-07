@@ -329,8 +329,8 @@ class Copy {
   );
   String get deleteAccount => pick('删除账号', 'Delete account');
   String get deleteAccountBody => pick(
-    '这会删除本机上的家长账号、孩子、练习和家长密码。Google 或 Apple 账号本身还在，只是 StepMath 不再保存它。',
-    'This deletes the parent account, children, practice, and the parent code on this device. The Google or Apple account itself stays; StepMath no longer keeps it.',
+    '这会删除本机上的家长账号、孩子、练习和家长密码。Google 或 Apple 账号本身还在，只是 Sumlet 不再保存它。',
+    'This deletes the parent account, children, practice, and the parent code on this device. The Google or Apple account itself stays; Sumlet no longer keeps it.',
   );
   String get deleteAccountCode =>
       pick('输入家长密码以删除账号。', 'Enter the parent code to delete the account.');
@@ -368,8 +368,8 @@ class Copy {
   String get cropAvatar => pick('裁剪头像', 'Crop photo');
   String get previewAvatar => pick('预览', 'Preview');
   String get aboutBody => pick(
-    'StepMath 帮孩子在这台设备上练习速算。账号、孩子和练习都留在本机。',
-    'StepMath helps a child practice mental math on this device. The account, children, and practice stay on this device.',
+    'Sumlet 帮孩子在这台设备上练习速算。账号、孩子和练习都留在本机。',
+    'Sumlet helps a child practice mental math on this device. The account, children, and practice stay on this device.',
   );
   String loginMethod(String? provider) {
     switch (provider) {
@@ -515,8 +515,8 @@ class Copy {
   String get takeHomeworkPhoto =>
       pick('拍一张作业。', 'Take a photo of a homework page.');
   String get cameraOff => pick(
-    '相机权限关着。请在系统设置里允许 StepMath 使用相机，然后再拍。',
-    'Camera access is off. Allow the camera for StepMath in Settings, then try the photo again.',
+    '相机权限关着。请在系统设置里允许 Sumlet 使用相机，然后再拍。',
+    'Camera access is off. Allow the camera for Sumlet in Settings, then try the photo again.',
   );
   String get cameraFailed =>
       pick('相机打不开。再试一次。', 'The camera could not open. Try again.');

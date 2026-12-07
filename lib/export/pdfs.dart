@@ -361,9 +361,9 @@ Future<Uint8List> _buildSheet({
   final doc = pw.Document(
     compress: true,
     title: title,
-    author: 'StepMath',
-    creator: 'StepMath',
-    producer: 'StepMath',
+    author: 'Sumlet',
+    creator: 'Sumlet',
+    producer: 'Sumlet',
   );
   final theme = pw.ThemeData.withFont(
     base: base,

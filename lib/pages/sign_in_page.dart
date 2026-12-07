@@ -129,7 +129,7 @@ class _SignInPageState extends ConsumerState<SignInPage>
         const _MathMark(),
         const SizedBox(height: LoginStyle.logoToName),
         Text(
-          'StepMath',
+          'Sumlet',
           textAlign: TextAlign.center,
           style: LoginStyle.title(platform),
         ),

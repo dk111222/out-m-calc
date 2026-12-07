@@ -200,11 +200,11 @@ class _ChildrenReportPageState extends ConsumerState<ChildrenReportPage> {
       if (pngs.isEmpty) throw StateError('empty');
       final pdf = await reportCardsPdf(pngs);
       if (share) {
-        await Printing.sharePdf(bytes: pdf, filename: 'stepmath-report.pdf');
+        await Printing.sharePdf(bytes: pdf, filename: 'sumlet-report.pdf');
       } else {
         await Printing.layoutPdf(
           onLayout: (_) async => pdf,
-          name: 'stepmath-report.pdf',
+          name: 'sumlet-report.pdf',
         );
       }
     } catch (_) {
