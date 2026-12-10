@@ -24,11 +24,27 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        getByName("debug") {
+            keyAlias = "androidtools"
+            keyPassword = "123456"
+            storeFile = file("../signature/tok.jks")
+            storePassword = "123456"
+        }
+        create("release") {
+            keyAlias = "androidtools"
+            keyPassword = "123456"
+            storeFile = file("../signature/tok.jks")
+            storePassword = "123456"
+        }
+    }
+
     buildTypes {
-        release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
+        debug {
             signingConfig = signingConfigs.getByName("debug")
+        }
+        release {
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
