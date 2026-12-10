@@ -20,6 +20,7 @@ import '../ui/home_child_photo_grade_button.dart';
 import '../ui/kit.dart';
 import '../ui/pinned_child_header.dart';
 import '../ui/platform_prompt.dart';
+import '../ui/sumlet_wordmark.dart';
 import 'avatar_crop_page.dart';
 import 'speed_form.dart';
 
@@ -475,7 +476,13 @@ class ChildHomePage extends ConsumerWidget {
     final learner = app.active;
     final t = Copy.of(context);
     if (learner == null) {
-      return PageFrame(title: t.todayPractice, body: const SizedBox.shrink());
+      return PageFrame(
+        title: t.todayPractice,
+        body: const Align(
+          alignment: Alignment.topCenter,
+          child: SumletWordmark(),
+        ),
+      );
     }
     final drills = factDrills(learner.grade);
     final mine = app.catalog
@@ -487,80 +494,89 @@ class ChildHomePage extends ConsumerWidget {
       title: t.todayPractice,
       banner: app.banner,
       scroll: false,
-      body: PinnedChildHeader(
-        header: (collapsed) => _LearnerHomeCard(
-          collapsed: collapsed,
-          learnerId: learner.id,
-          avatarId: learner.avatar,
-          name: learner.displayName,
-          gradeLabel: t.grade(learner.grade),
-          streakLabel: t.pick(
-            '${learner.streakCount}天',
-            '${learner.streakCount} days',
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SumletWordmark(),
+          const SizedBox(height: AppSpace.s12),
+          Expanded(
+            child: PinnedChildHeader(
+              header: (collapsed) => _LearnerHomeCard(
+                collapsed: collapsed,
+                learnerId: learner.id,
+                avatarId: learner.avatar,
+                name: learner.displayName,
+                gradeLabel: t.grade(learner.grade),
+                streakLabel: t.pick(
+                  '${learner.streakCount}天',
+                  '${learner.streakCount} days',
+                ),
+                streakNotice: learner.streakNotice == 'held'
+                    ? t.skipKept
+                    : learner.streakNotice == 'reset'
+                    ? t.streakReset
+                    : null,
+                onTraining: () => context.go('/training/${app.clock.today}'),
+                onWrongBook: () => context.go('/review'),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _DailyPracticeCard(
+                    tally: app.todayDaily,
+                    stars: app.todayDailyStars,
+                    onPressed: () => _startDaily(context, ref, learner.grade),
+                  ),
+                  const SizedBox(height: AppSpace.s16),
+                  SpeedHomeCard(
+                    key: ValueKey(learner.id),
+                    level: learner.grade,
+                    initial: app.speedConfigFor(learner),
+                    onChanged: (config) =>
+                        ref.read(appProvider).rememberSpeedConfig(learner.id, config),
+                    onStart: (config) => _openSpeed(context, ref, config),
+                  ),
+                  const SizedBox(height: AppSpace.s16),
+                  _TrainingCard(
+                    fill: colors.butter,
+                    children: [
+                      _SectionLabel(
+                        title: t.mathTricks,
+                        color: colors.butter,
+                        icon: Icons.auto_awesome_outlined,
+                      ),
+                      for (final trick in mine)
+                        _PracticeRow(
+                          icon: Icons.lightbulb_outline,
+                          title: localizeTrick(trick, t).title,
+                          caption: trick.example.prompt,
+                          onPressed: () => context.go('/tricks/${trick.id}'),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpace.s16),
+                  _TrainingCard(
+                    fill: const Color(0xFFE7F3EA),
+                    children: [
+                      _SectionLabel(
+                        title: t.facts,
+                        color: const Color(0xFFE7F3EA),
+                        icon: Icons.calculate_outlined,
+                      ),
+                      for (final drill in drills)
+                        _PracticeRow(
+                          icon: Icons.calculate_outlined,
+                          title: t.factTitle(drill.title),
+                          caption: drill.sample,
+                          onPressed: () => _startDrill(context, ref, drill),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
           ),
-          streakNotice: learner.streakNotice == 'held'
-              ? t.skipKept
-              : learner.streakNotice == 'reset'
-              ? t.streakReset
-              : null,
-          onTraining: () => context.go('/training/${app.clock.today}'),
-          onWrongBook: () => context.go('/review'),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _DailyPracticeCard(
-              tally: app.todayDaily,
-              stars: app.todayDailyStars,
-              onPressed: () => _startDaily(context, ref, learner.grade),
-            ),
-            const SizedBox(height: AppSpace.s16),
-            SpeedHomeCard(
-              key: ValueKey(learner.id),
-              level: learner.grade,
-              initial: app.speedConfigFor(learner),
-              onChanged: (config) =>
-                  ref.read(appProvider).rememberSpeedConfig(learner.id, config),
-              onStart: (config) => _openSpeed(context, ref, config),
-            ),
-            const SizedBox(height: AppSpace.s16),
-            _TrainingCard(
-              fill: colors.butter,
-              children: [
-                _SectionLabel(
-                  title: t.mathTricks,
-                  color: colors.butter,
-                  icon: Icons.auto_awesome_outlined,
-                ),
-                for (final trick in mine)
-                  _PracticeRow(
-                    icon: Icons.lightbulb_outline,
-                    title: localizeTrick(trick, t).title,
-                    caption: trick.example.prompt,
-                    onPressed: () => context.go('/tricks/${trick.id}'),
-                  ),
-              ],
-            ),
-            const SizedBox(height: AppSpace.s16),
-            _TrainingCard(
-              fill: const Color(0xFFE7F3EA),
-              children: [
-                _SectionLabel(
-                  title: t.facts,
-                  color: const Color(0xFFE7F3EA),
-                  icon: Icons.calculate_outlined,
-                ),
-                for (final drill in drills)
-                  _PracticeRow(
-                    icon: Icons.calculate_outlined,
-                    title: t.factTitle(drill.title),
-                    caption: drill.sample,
-                    onPressed: () => _startDrill(context, ref, drill),
-                  ),
-              ],
-            ),
-          ],
-        ),
+        ],
       ),
     );
   }

@@ -1,7 +1,10 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
+
+import 'sign_in_failure.dart';
 
 class ParentIdentity {
   const ParentIdentity({
@@ -43,6 +46,10 @@ Future<void> endProviderSession(String? provider, {bool revoke = false}) async {
 }
 
 Future<ParentIdentity?> _google() async {
+  final status = await _googleServicesStatus();
+  if (status != null && status != 0) {
+    throw GoogleServicesException(status);
+  }
   final account = await GoogleSignIn(scopes: const ['email']).signIn();
   if (account == null || account.id.isEmpty) return null;
   return ParentIdentity(
@@ -51,6 +58,18 @@ Future<ParentIdentity?> _google() async {
     email: account.email,
     name: account.displayName,
   );
+}
+
+/// 0 means Play services are ready. Null means this phone could not be checked.
+Future<int?> _googleServicesStatus() async {
+  if (!Platform.isAndroid) return null;
+  try {
+    return await const MethodChannel(
+      'app.stepmath/google',
+    ).invokeMethod<int>('servicesStatus');
+  } catch (_) {
+    return null;
+  }
 }
 
 Future<ParentIdentity?> _apple() async {

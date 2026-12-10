@@ -6,8 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:stepmath/app/providers.dart';
 import 'package:stepmath/app/session.dart';
+import 'package:stepmath/app/sign_in_failure.dart';
 import 'package:stepmath/pages/error_collection_page.dart';
 import 'package:stepmath/l10n/copy.dart';
 import 'package:stepmath/pages/training_record_page.dart';
@@ -1504,6 +1506,157 @@ void main() {
     expect(find.text('or'), findsNothing);
     expect(find.text('以访客练习'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a sign-in note does not move the login buttons', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    Future<void> show({String? note}) {
+      return tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: buildTheme(
+              Brightness.light,
+            ).copyWith(platform: TargetPlatform.android),
+            themeAnimationDuration: Duration.zero,
+            home: SignInPage(key: ValueKey(note), initialNote: note),
+          ),
+        ),
+      );
+    }
+
+    await show();
+    await tester.pump(const Duration(milliseconds: 300));
+    final google = tester.getRect(find.text('使用 Google 继续'));
+    final guest = tester.getRect(find.text('以访客练习'));
+    await show(note: '这台手机没有 Google 服务。请先安装 GMS。');
+    await tester.pump();
+    expect(find.text('这台手机没有 Google 服务。请先安装 GMS。'), findsOneWidget);
+    final note = tester.getRect(find.text('这台手机没有 Google 服务。请先安装 GMS。'));
+    expect(tester.getRect(find.text('使用 Google 继续')).top, google.top);
+    expect(tester.getRect(find.text('以访客练习')).top, guest.top);
+    expect(note.top, greaterThan(guest.bottom));
+    expect(note.height, greaterThan(10));
+  });
+
+  test('login failures name the cause', () {
+    const zh = Copy('zh');
+    const en = Copy('en');
+    expect(
+      loginFailureMessage(
+        zh,
+        const GoogleServicesException(1),
+        provider: 'google',
+      ),
+      '这台手机没有 Google 服务。请先安装 GMS。',
+    );
+    expect(
+      loginFailureMessage(
+        zh,
+        const GoogleServicesException(3),
+        provider: 'google',
+      ),
+      'Google 服务已关闭。请先在系统设置里打开。',
+    );
+    expect(
+      loginFailureMessage(
+        zh,
+        const GoogleServicesException(2),
+        provider: 'google',
+      ),
+      'Google 服务需要更新。请先更新后再登录。',
+    );
+    expect(
+      loginFailureMessage(
+        en,
+        const GoogleServicesException(1),
+        provider: 'google',
+      ),
+      'This phone has no Google Play services. Install GMS first.',
+    );
+    expect(
+      loginFailureMessage(
+        zh,
+        PlatformException(
+          code: 'sign_in_failed',
+          message: 'com.google.android.gms.common.api.ApiException: 12500:',
+        ),
+        provider: 'google',
+      ),
+      '使用 Google 登录没有完成。请再试一次。',
+    );
+    expect(
+      loginFailureMessage(
+        zh,
+        PlatformException(
+          code: 'sign_in_failed',
+          message: 'com.google.android.gms.common.api.ApiException: 1:',
+        ),
+        provider: 'google',
+      ),
+      '这台手机没有 Google 服务。请先安装 GMS。',
+    );
+    expect(
+      loginFailureMessage(
+        zh,
+        PlatformException(code: 'network_error'),
+        provider: 'google',
+      ),
+      '网络不通。连上网络后再试。',
+    );
+    expect(
+      loginFailureMessage(
+        zh,
+        PlatformException(code: 'sign_in_required'),
+        provider: 'google',
+      ),
+      '请先在系统里登录一个 Google 账号。',
+    );
+    expect(
+      loginFailureMessage(
+        zh,
+        const SignInWithAppleAuthorizationException(
+          code: AuthorizationErrorCode.notInteractive,
+          message: 'not interactive',
+        ),
+        provider: 'apple',
+      ),
+      '请先在系统设置里登录 Apple ID。',
+    );
+    expect(
+      loginFailureMessage(
+        zh,
+        const SignInWithAppleAuthorizationException(
+          code: AuthorizationErrorCode.notHandled,
+          message: 'not handled',
+        ),
+        provider: 'apple',
+      ),
+      '这台设备不能使用 Apple 登录。',
+    );
+    expect(
+      loginFailureMessage(
+        zh,
+        const SignInWithAppleAuthorizationException(
+          code: AuthorizationErrorCode.failed,
+          message: 'failed',
+        ),
+        provider: 'apple',
+      ),
+      '使用 Apple 登录没有完成。请再试一次。',
+    );
+    expect(
+      loginFailureMessage(zh, StateError('save'), provider: 'guest'),
+      '以访客练习没有完成。请再试一次。',
+    );
+    expect(
+      shownSignInResult(zh, en.couldNotSave, provider: 'google'),
+      zh.signInSaveFailed,
+    );
+    expect(
+      shownSignInResult(zh, en.accountAlreadyOnDevice, provider: 'google'),
+      zh.signInAccountExists,
+    );
   });
 
   test(

@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="Sumlet">
   <rect width="1024" height="1024" fill="#FFF4CC"/>
   <g fill="#355070">
-    <rect x="88" y="88" width="404" height="404" rx="72" fill="#A8E6CF"/>
-    <rect x="532" y="88" width="404" height="404" rx="72" fill="#A7D8F5"/>
-    <rect x="88" y="532" width="404" height="404" rx="72" fill="#FFC5A8"/>
-    <rect x="532" y="532" width="404" height="404" rx="72" fill="#D4C2F5"/>
+    <rect x="112" y="112" width="356" height="356" rx="64" fill="#A8E6CF"/>
+    <rect x="556" y="112" width="356" height="356" rx="64" fill="#A7D8F5"/>
+    <rect x="112" y="556" width="356" height="356" rx="64" fill="#FFC5A8"/>
+    <rect x="556" y="556" width="356" height="356" rx="64" fill="#D4C2F5"/>
     <g transform="translate(290 290)">
       <rect x="-104" y="-32" width="208" height="64" rx="32"/>
       <rect x="-32" y="-104" width="64" height="208" rx="32"/>

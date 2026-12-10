@@ -29,6 +29,8 @@ public class MainActivity extends FlutterActivity {
         super.configureFlutterEngine(flutterEngine);
         new MethodChannel(flutterEngine.getDartExecutor().getBinaryMessenger(), "app.stepmath/storage")
                 .setMethodCallHandler(this::onStorageCall);
+        new MethodChannel(flutterEngine.getDartExecutor().getBinaryMessenger(), "app.stepmath/google")
+                .setMethodCallHandler(this::onGoogleCall);
         HandwritingBridge.attach(flutterEngine.getDartExecutor().getBinaryMessenger(), this);
     }
 
@@ -63,5 +65,27 @@ public class MainActivity extends FlutterActivity {
 
     private static String directoryPath(java.io.File directory) {
         return directory == null ? null : directory.getAbsolutePath();
+    }
+
+    private void onGoogleCall(@NonNull MethodCall call, @NonNull MethodChannel.Result result) {
+        if (!"servicesStatus".equals(call.method)) {
+            result.notImplemented();
+            return;
+        }
+        result.success(playServicesStatus());
+    }
+
+    /// ConnectionResult from Play services. Null when the check itself cannot run.
+    private Integer playServicesStatus() {
+        try {
+            Class<?> type = Class.forName("com.google.android.gms.common.GoogleApiAvailability");
+            Object instance = type.getMethod("getInstance").invoke(null);
+            Object code = type
+                    .getMethod("isGooglePlayServicesAvailable", Context.class)
+                    .invoke(instance, this);
+            return code instanceof Integer ? (Integer) code : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 }

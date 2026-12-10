@@ -90,6 +90,23 @@ void main() {
     }
   });
 
+  test('grade 5 mixed keeps a question when digits were saved higher', () {
+    final config = speedDefault('5').copyWith(digitMin: 2, digitMax: 2);
+    expect(digitDrillApplies(config, '5'), isFalse);
+    final items = buildSpeedQueue(config, '5', Random(1));
+    expect(items, hasLength(20));
+    for (final item in items) {
+      expect(item.prompt.trim(), isNotEmpty);
+      expect(
+        item.prompt.contains('%') ||
+            item.prompt.contains('.') ||
+            item.prompt.contains('/'),
+        isTrue,
+        reason: item.prompt,
+      );
+    }
+  });
+
   test('grade defaults that are two digits no longer mix in one-digit facts', () {
     final second = buildSpeedQueue(speedDefault('2'), '2', Random(2));
     final fourth = buildSpeedQueue(speedDefault('4'), '4', Random(4));

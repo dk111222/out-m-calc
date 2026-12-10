@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -9,6 +10,7 @@ import 'package:printing/printing.dart';
 
 import '../app/platform_auth.dart';
 import '../app/providers.dart';
+import '../app/sign_in_failure.dart';
 import '../app/theme.dart';
 import '../domain/core.dart';
 import '../l10n/copy.dart';
@@ -94,13 +96,19 @@ class _ParentSignInButtonState extends ConsumerState<ParentSignInButton> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = error;
+        _error = error == null
+            ? null
+            : shownSignInResult(t, error, provider: identity.provider);
       });
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = t.signInFailed;
+        _error = loginFailureMessage(
+          t,
+          error,
+          provider: Platform.isAndroid ? 'google' : 'apple',
+        );
       });
     }
   }

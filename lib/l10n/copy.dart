@@ -340,7 +340,10 @@ class Copy {
     '请在 Android 手机或 iPhone 上登录。',
     'Sign in on an Android phone or an iPhone.',
   );
-  String get signInFailed => pick('登录没有完成。', 'Sign-in did not finish.');
+  String get signInFailed => pick(
+    '没有拿到账号信息。请再试一次。',
+    'No account information came back. Please try again.',
+  );
   String get accountAlreadyOnDevice => pick(
     '这台设备上已有账号。请先删除账号，再用另一个登录。',
     'This device already has an account. Delete it before using another.',
@@ -444,10 +447,44 @@ class Copy {
   String get playAsGuest => pick('以访客练习', 'Play as Guest');
   String get termsOfService => pick('服务条款', 'Terms of Service');
   String get signInCanceled => pick('登录已取消。', 'Sign-in was canceled.');
-  String get signInTryAgain =>
-      pick('登录没有完成。请再试一次。', 'Sign-in did not finish. Please try again.');
-  String get signInSaveFailed =>
-      pick('登录没能保存。请再试一次。', 'We could not save the sign-in. Please try again.');
+  String get signInGoogleServicesMissing => pick(
+    '这台手机没有 Google 服务。请先安装 GMS。',
+    'This phone has no Google Play services. Install GMS first.',
+  );
+  String get signInGoogleServicesDisabled => pick(
+    'Google 服务已关闭。请先在系统设置里打开。',
+    'Google Play services are turned off. Turn them on in Settings.',
+  );
+  String get signInGoogleServicesOutdated => pick(
+    'Google 服务需要更新。请先更新后再登录。',
+    'Update Google Play services, then sign in.',
+  );
+  String get signInNetwork =>
+      pick('网络不通。连上网络后再试。', 'No network. Connect and try again.');
+  String get signInGoogleAccount => pick(
+    '请先在系统里登录一个 Google 账号。',
+    'Sign in to a Google account on this phone first.',
+  );
+  String get signInGoogleFailed => pick(
+    '使用 Google 登录没有完成。请再试一次。',
+    'Google sign-in did not finish. Please try again.',
+  );
+  String get signInAppleFailed => pick(
+    '使用 Apple 登录没有完成。请再试一次。',
+    'Apple sign-in did not finish. Please try again.',
+  );
+  String get signInAppleUnavailable =>
+      pick('这台设备不能使用 Apple 登录。', 'This device cannot use Sign in with Apple.');
+  String get signInAppleAccount => pick(
+    '请先在系统设置里登录 Apple ID。',
+    'Sign in with an Apple ID in Settings first.',
+  );
+  String get signInGuestFailed =>
+      pick('以访客练习没有完成。请再试一次。', 'Guest play did not start. Please try again.');
+  String get signInSaveFailed => pick(
+    '登录结果没能保存在这台设备上。请再试一次。',
+    'The sign-in could not be saved on this device. Please try again.',
+  );
   String get signInAccountExists => pick(
     '这台设备上已有账号。家长可以在设置里删除后再试。',
     'This device already has an account. '

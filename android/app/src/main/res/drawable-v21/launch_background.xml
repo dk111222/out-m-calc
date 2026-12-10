@@ -1,9 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/launch_background" />
-    <item>
+    <item
+        android:width="96dp"
+        android:height="96dp"
+        android:gravity="center">
         <bitmap
-            android:gravity="center"
+            android:gravity="fill"
             android:src="@mipmap/ic_launcher" />
+    </item>
+    <!-- Name sits under the centered icon. top inset shifts a centered
+         80dp wordmark down so a 12dp gap remains below the 96dp icon. -->
+    <item
+        android:width="200dp"
+        android:height="80dp"
+        android:gravity="center"
+        android:top="200dp">
+        <bitmap
+            android:gravity="fill"
+            android:src="@drawable/splash_wordmark" />
     </item>
 </layer-list>

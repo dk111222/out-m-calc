@@ -76,6 +76,7 @@ flutter:
   uses-material-design: true
 
   assets:
+    - brand/sumlet-icon.png
     - assets/tricks/catalog.json
     - assets/drills/digit_drill.json
     - assets/audio/

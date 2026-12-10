@@ -144,8 +144,10 @@ String? plainDigitKey(String prompt) {
 }
 
 /// Two-digit-and-up drills. Grade defaults that are still within 20, or
-/// one-digit facts, stay on their own generator.
+/// one-digit facts, stay on their own generator. Grade 5 mixed is percent,
+/// decimal, and fraction, so a saved digit setting must not send it here.
 bool digitDrillApplies(SpeedConfig config, String grade) {
+  if (canonicalGrade(grade) == '5') return false;
   const operations = {
     'mixed',
     'addition',

@@ -8,8 +8,8 @@ import 'package:flutter/material.dart';
 class LoginStyle {
   const LoginStyle._();
 
-  // Background and text. Soft off-white, sky blue, readable ink.
-  static const Color background = Color(0xFFFFF6EC);
+  // Background matches the app icon field (#FFF4CC).
+  static const Color background = Color(0xFFFFF4CC);
   static const Color accent = Color(0xFF2F8F7C);
   static const Color accentSoft = Color(0xFFDDF6F0);
 
@@ -41,14 +41,11 @@ class LoginStyle {
 
   // Radius. Shared by every login button.
   static const double radius = 24;
-  static const double logoRadius = 28;
-  static const double blockRadius = 16;
 
   // Spacing.
   static const double pageHorizontal = 24;
   static const double pageVertical = 8;
   static const double buttonGap = 12;
-  static const double blockGap = 6;
   static const double logoToName = 16;
   static const double nameToHeadline = 28;
   static const double headlineToSubtitle = 8;
@@ -57,7 +54,7 @@ class LoginStyle {
   // Sizes. Button height stays above the 48px tap target.
   static const double buttonHeight = 52;
   static const double minTarget = 48;
-  static const double logoBox = 96;
+  static const double logoBox = 160;
   static const double brandSlot = 24;
   static const double contentMaxWidth = 420;
   static const double borderWidth = 1;

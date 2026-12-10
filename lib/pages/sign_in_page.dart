@@ -9,6 +9,7 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import '../app/platform_auth.dart';
 import '../app/providers.dart';
+import '../app/sign_in_failure.dart';
 import '../l10n/copy.dart';
 import '../ui/login_style.dart';
 
@@ -18,7 +19,11 @@ import '../ui/login_style.dart';
 /// Guest play stays on this device and does not collect a child's
 /// personal information. The words follow the system language.
 class SignInPage extends ConsumerStatefulWidget {
-  const SignInPage({super.key});
+  const SignInPage({super.key, this.initialNote});
+
+  /// Shown under the buttons on the first frame. Tests use this to check
+  /// that a note does not shift the buttons.
+  final String? initialNote;
 
   @override
   ConsumerState<SignInPage> createState() => _SignInPageState();
@@ -34,6 +39,7 @@ class _SignInPageState extends ConsumerState<SignInPage>
   @override
   void initState() {
     super.initState();
+    _error = widget.initialNote;
     _enter = AnimationController(
       vsync: this,
       duration: LoginStyle.enterDuration,
@@ -100,11 +106,7 @@ class _SignInPageState extends ConsumerState<SignInPage>
                             children: [
                               _header(platform),
                               const Spacer(),
-                              _actions(platform),
-                              if (_error != null) ...[
-                                const SizedBox(height: LoginStyle.afterActions),
-                                _errorText(platform),
-                              ],
+                              _actionsWithNote(platform),
                               const Spacer(),
                               _legal(platform),
                             ],
@@ -144,6 +146,35 @@ class _SignInPageState extends ConsumerState<SignInPage>
           t.signInPrivacyNote,
           textAlign: TextAlign.center,
           style: LoginStyle.subtitle(platform),
+        ),
+      ],
+    );
+  }
+
+  /// Buttons keep the same Y when a note appears.
+  ///
+  /// The note is painted under the guest button and does not join the
+  /// column. A line between the two spacers would shrink both and slide
+  /// Google and guest upward.
+  Widget _actionsWithNote(TargetPlatform platform) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _actions(platform),
+        SizedBox(
+          height: 0,
+          child: OverflowBox(
+            alignment: Alignment.topCenter,
+            minHeight: 0,
+            maxHeight: 80,
+            child: Padding(
+              padding: const EdgeInsets.only(top: LoginStyle.afterActions),
+              child: _error == null
+                  ? const SizedBox.shrink()
+                  : _errorText(platform),
+            ),
+          ),
         ),
       ],
     );
@@ -216,6 +247,7 @@ class _SignInPageState extends ConsumerState<SignInPage>
       child: Text(
         _error!,
         textAlign: TextAlign.center,
+        maxLines: 3,
         style: LoginStyle.error(platform),
       ),
     );
@@ -284,15 +316,19 @@ class _SignInPageState extends ConsumerState<SignInPage>
       final error = await app.signInAsGuest();
       if (!mounted) return;
       if (error != null) {
-        _showError(error);
+        _showError(error, 'guest');
         return;
       }
       context.go(app.homeLocation());
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       setState(() {
         _busy = null;
-        _error = Copy.of(context).signInTryAgain;
+        _error = loginFailureMessage(
+          Copy.of(context),
+          error,
+          provider: 'guest',
+        );
       });
     }
   }
@@ -324,92 +360,44 @@ class _SignInPageState extends ConsumerState<SignInPage>
       );
       if (!mounted) return;
       if (error != null) {
-        _showError(error);
+        _showError(error, provider);
         return;
       }
       context.go(app.homeLocation());
-    } on SignInWithAppleAuthorizationException catch (error) {
-      if (!mounted) return;
-      final canceled = error.code == AuthorizationErrorCode.canceled;
-      final t = Copy.of(context);
-      setState(() {
-        _busy = null;
-        _error = canceled ? t.signInCanceled : t.signInTryAgain;
-      });
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       setState(() {
         _busy = null;
-        _error = Copy.of(context).signInTryAgain;
+        _error = loginFailureMessage(
+          Copy.of(context),
+          error,
+          provider: provider,
+        );
       });
     }
   }
 
-  void _showError(String error) {
-    final t = Copy.of(context);
-    const zh = Copy('zh');
-    const en = Copy('en');
-    final message =
-        error == zh.accountAlreadyOnDevice || error == en.accountAlreadyOnDevice
-        ? t.signInAccountExists
-        : error == zh.couldNotSave || error == en.couldNotSave
-        ? t.signInSaveFailed
-        : t.signInTryAgain;
+  void _showError(String error, String provider) {
     setState(() {
       _busy = null;
-      _error = message;
+      _error = shownSignInResult(Copy.of(context), error, provider: provider);
     });
   }
 }
 
+/// Square app icon, same artwork as the launcher, with no extra corner clip.
 class _MathMark extends StatelessWidget {
   const _MathMark();
 
   @override
   Widget build(BuildContext context) {
-    final platform = Theme.of(context).platform;
     return ExcludeSemantics(
-      child: Container(
+      child: Image.asset(
+        'brand/sumlet-icon.png',
         width: LoginStyle.logoBox,
         height: LoginStyle.logoBox,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: LoginStyle.accentSoft,
-          borderRadius: BorderRadius.circular(LoginStyle.logoRadius),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _block('2', LoginStyle.accent, platform),
-            const SizedBox(width: LoginStyle.blockGap),
-            _block('+', LoginStyle.warning, platform),
-            const SizedBox(width: LoginStyle.blockGap),
-            _block('3', LoginStyle.success, platform),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _block(String label, Color edge, TargetPlatform platform) {
-    return Container(
-      width: 26,
-      height: 32,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: LoginStyle.guestFill,
-        borderRadius: BorderRadius.circular(LoginStyle.blockRadius),
-        border: Border.all(color: edge, width: 1.5),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontFamily: LoginStyle.fontFamily(platform),
-          fontSize: 16,
-          height: 1,
-          fontWeight: FontWeight.w700,
-          color: LoginStyle.textMain,
-        ),
+        fit: BoxFit.fill,
+        filterQuality: FilterQuality.medium,
       ),
     );
   }
