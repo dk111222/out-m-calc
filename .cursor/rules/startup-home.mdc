@@ -3,15 +3,15 @@ description: First launch must open the home page, not a loading screen
 alwaysApply: true
 ---
 
-# Startup goes straight to the next real page
+# Startup opens the splash, then a tap continues
 
-The first Flutter frame after a successful boot is a real page. When nobody is signed in, that page is `/sign-in`. When a session is already open, it is the home page (child home, or the adult page when no child session is open). It must not be a loading page, a cover, a skeleton, or any other waiting screen.
+The first Flutter frame after a successful boot is the splash at `/start`. A tap anywhere on that page opens the home page when a session is already signed in, and `/sign-in` when nobody is signed in. It must not be a loading page, a skeleton, or a cover that appears while storage is still pending.
 
 Measured on this phone: the Dart isolate is up in well under a second. A cold start that already has its engine cache draws a window in under a second. The long first open came from releasing that first frame onto `/loading` (`正在这台设备上打开练习`) and only then building the home page.
 
-- Do not set the router `initialLocation` to `/loading`. Use `AppController.openLocation()` so the first route is already `/sign-in` or the home page.
-- Do not call `allowFirstFrame`, or a delayed timer, in order to show `LaunchCover`, a splash widget, or `LoadingPage` while storage or the next route is still pending. Hold the system window until the home page itself can paint.
-- Do not add a new startup route, overlay, or placeholder to hide a slow first build. Fix the first frame so it is the home page.
+- Do not set the router `initialLocation` to `/loading`. Use `AppController.openLocation()` so a successful boot opens `/start`.
+- Do not call `allowFirstFrame`, or a delayed timer, in order to show `LaunchCover` or `LoadingPage` while storage is still pending. Hold the system window until the splash itself can paint.
+- Do not add another startup route or placeholder in front of `/start`. The splash is the first frame; the tap is what leaves it.
 - `LoadingPage` stays only for a failed boot, not for a normal open.
 - Keep Dart boot work short enough that a cold open reaches home within three seconds: open only the Hive boxes home needs before the first frame, roll streaks once, and refresh today's card once.
 - Do not raise the Gradle heap in `android/gradle.properties` (`-Xmx2048m`) to chase this. That heap is sized so D8 can merge dex; a debug install still carries `kernel_blob.bin`. Do not paper over a slow first frame with another waiting screen.

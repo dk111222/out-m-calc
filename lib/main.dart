@@ -26,7 +26,7 @@ Future<void> main() async {
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   DevicePaths.install();
   // The Android window stays up until this returns. The first Flutter frame
-  // is already sign-in or home.
+  // is the splash. A tap there opens sign-in or home.
   runApp(await _openApp());
 }
 

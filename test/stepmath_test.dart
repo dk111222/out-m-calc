@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:stepmath/app/providers.dart';
 import 'package:stepmath/app/session.dart';
@@ -1162,15 +1163,85 @@ void main() {
     started.stop();
     expect(app.ready, isTrue);
     expect(app.bootError, isNull);
-    expect(app.openLocation(), '/sign-in');
+    expect(app.openLocation(), '/start');
+    expect(app.redirect('/start'), isNull);
     expect(app.redirect('/child'), '/sign-in');
     expect(app.redirect('/sign-in'), isNull);
     expect(await app.signInAsGuest(), isNull);
-    expect(app.openLocation(), '/child');
+    expect(app.openLocation(), '/start');
+    expect(app.redirect('/start'), isNull);
+    expect(app.redirect('/child'), isNull);
     expect(started.elapsedMilliseconds, lessThan(3000));
     await store.ensureFull();
     await store.close();
     await directory.delete(recursive: true);
+  });
+
+  testWidgets('a splash tap opens sign-in or home', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final directory = await tester.runAsync(() async {
+      final created = await Directory.systemTemp.createTemp('stepmath-splash');
+      final store = HiveAppStore();
+      final catalog = Catalog.parse(
+        await File('assets/tricks/catalog.json').readAsString(),
+      );
+      final app = AppController(store: store, catalog: catalog);
+      await store.init(path: created.path);
+      await app.boot();
+      return (directory: created, store: store, app: app);
+    });
+    final store = directory!.store;
+    final app = directory.app;
+    final splashDir = directory.directory;
+    final router = GoRouter(
+      initialLocation: '/start',
+      routes: [
+        GoRoute(path: '/start', builder: (_, _) => const StartPage()),
+        GoRoute(
+          path: '/sign-in',
+          builder: (_, _) => const Text('opened-sign-in'),
+        ),
+        GoRoute(path: '/child', builder: (_, _) => const Text('opened-home')),
+      ],
+    );
+    addTearDown(() async {
+      router.dispose();
+      await store.close();
+      await splashDir.delete(recursive: true);
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appProvider.overrideWith((ref) => app)],
+        child: MaterialApp.router(
+          theme: buildTheme(Brightness.light),
+          themeAnimationDuration: Duration.zero,
+          routerConfig: router,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(StartPage), findsOneWidget);
+    await tester.tapAt(const Offset(12, 40));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      router.routeInformationProvider.value.uri.path,
+      '/sign-in',
+      reason: 'path ${router.routeInformationProvider.value.uri.path}',
+    );
+    expect(find.text('opened-sign-in'), findsOneWidget);
+
+    expect(await tester.runAsync(() => app.signInAsGuest()), isNull);
+    router.go('/start');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(StartPage), findsOneWidget);
+    await tester.tapAt(const Offset(370, 800));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(router.routeInformationProvider.value.uri.path, '/child');
+    expect(find.text('opened-home'), findsOneWidget);
   });
 
   test(

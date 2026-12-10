@@ -54,32 +54,42 @@ class LoadingPage extends ConsumerWidget {
   }
 }
 
+/// Splash. A tap anywhere opens home when a session is already open,
+/// and the sign-in page when nobody is signed in.
 class StartPage extends ConsumerWidget {
   const StartPage({super.key});
 
+  static const _field = Color(0xFFFFF4CC);
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = Copy.of(context);
-    return PageFrame(
-      title: 'Sumlet',
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(t.whoUses, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: AppSpace.s8),
-          Text(t.whoUsesBody, style: Theme.of(context).textTheme.bodyMedium),
-          const SizedBox(height: AppSpace.s24),
-          AppButton(
-            label: t.parentOrTeacher,
-            onPressed: () => context.go('/learner/new'),
+    final app = ref.watch(appProvider);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => context.go(
+        app.settings.signedIn ? app.homeLocation() : '/sign-in',
+      ),
+      child: const ColoredBox(
+        color: _field,
+        child: SizedBox.expand(
+          child: SafeArea(
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Image(
+                    image: AssetImage('brand/sumlet-icon.png'),
+                    width: 160,
+                    height: 160,
+                    fit: BoxFit.fill,
+                  ),
+                  SizedBox(height: 16),
+                  SumletWordmark(),
+                ],
+              ),
+            ),
           ),
-          const SizedBox(height: AppSpace.s12),
-          AppButton(
-            label: t.tryAsGuest,
-            secondary: true,
-            onPressed: () => context.go('/learner/new?guest=1'),
-          ),
-        ],
+        ),
       ),
     );
   }
