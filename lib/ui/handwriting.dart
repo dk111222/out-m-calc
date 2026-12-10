@@ -208,7 +208,18 @@ class _HandwritingPadState extends State<HandwritingPad> {
     _timer?.cancel();
     if (_strokes.isNotEmpty) await _recognize();
     if (!mounted) return;
+    _clearInk();
     widget.onSubmit();
+  }
+
+  void _clearInk() {
+    _timer?.cancel();
+    _generation++;
+    if (_strokes.isEmpty && !_unclear) return;
+    setState(() {
+      _strokes.clear();
+      _unclear = false;
+    });
   }
 
   @override
@@ -221,8 +232,6 @@ class _HandwritingPadState extends State<HandwritingPad> {
         ? t.handwritingPreparing
         : _unclear
         ? t.handwritingUnclear
-        : _strokes.isEmpty
-        ? t.writeAnswer
         : null;
     return SizedBox(
       height: widget.height,

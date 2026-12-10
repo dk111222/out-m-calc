@@ -254,10 +254,6 @@ class Copy {
   String get numbersMark => '123';
   String get handwritingMark => pick('写', 'Write');
   String get clearWriting => pick('清除', 'Clear');
-  String get writeAnswer => pick(
-    '在这里写整数、负数、小数或分数',
-    'Write an integer, a negative, a decimal, or a fraction',
-  );
   String get handwritingPreparing => pick('正在准备手写。', 'Preparing handwriting.');
   String get handwritingNeedsDownload =>
       pick('手写识别没有准备好。', 'Handwriting is not ready.');
