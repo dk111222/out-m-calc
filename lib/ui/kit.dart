@@ -138,6 +138,7 @@ class AppButton extends StatelessWidget {
     this.destructive = false,
     this.secondary = false,
     this.busy = false,
+    this.maxLines,
   });
 
   final String label;
@@ -145,6 +146,7 @@ class AppButton extends StatelessWidget {
   final bool destructive;
   final bool secondary;
   final bool busy;
+  final int? maxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -175,7 +177,13 @@ class AppButton extends StatelessWidget {
       child: FilledButton(
         style: style,
         onPressed: busy ? null : onPressed,
-        child: Text(text),
+        child: Text(
+          text,
+          maxLines: maxLines,
+          softWrap: maxLines == 1 ? false : null,
+          overflow: maxLines == 1 ? TextOverflow.ellipsis : null,
+          textAlign: TextAlign.center,
+        ),
       ),
     );
   }

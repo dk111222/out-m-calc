@@ -2634,7 +2634,7 @@ void main() {
     expect(find.text('第 1 步：从 13 开始，往上数 2 个数：14、15。'), findsOneWidget);
     expect(find.text('第 2 步：13 加 2 等于 15。'), findsOneWidget);
     expect(find.text('关闭'), findsOneWidget);
-    expect(find.text('标为已掌握'), findsOneWidget);
+    expect(find.text('已掌握'), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('错题讲解')).dy,
       lessThan(tester.getTopLeft(find.text('13 + 2 = ?')).dy),
@@ -2659,7 +2659,7 @@ void main() {
     );
     expect(
       tester.getCenter(find.text('关闭')).dx,
-      lessThan(tester.getCenter(find.text('标为已掌握')).dx),
+      lessThan(tester.getCenter(find.text('已掌握')).dx),
     );
   });
 

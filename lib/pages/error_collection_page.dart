@@ -321,6 +321,7 @@ class _ErrorCollectionPageState extends ConsumerState<ErrorCollectionPage> {
                     Expanded(
                       child: AppButton(
                         label: t.markMastered,
+                        maxLines: 1,
                         onPressed: _picked.isEmpty
                             ? null
                             : () => _mark(_selectedRows()),
@@ -1286,7 +1287,13 @@ class _ReviewAction extends StatelessWidget {
           fontFeatures: const [],
         ),
       ),
-      child: Text(label, textAlign: TextAlign.center, maxLines: 2),
+      child: Text(
+        label,
+        textAlign: TextAlign.center,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+      ),
     );
   }
 }

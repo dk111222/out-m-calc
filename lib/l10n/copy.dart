@@ -179,7 +179,7 @@ class Copy {
   String get wrongProblems => pick('错题集', 'Mistake book');
   String get saveToMistakeBook => pick('保存到错题集', 'Save to the mistake book');
   String get errorEmpty => pick('太棒啦，没有错题🎉', 'Nice work, no mistakes.');
-  String get markMastered => pick('标记已掌握', 'Mark as learned');
+  String get markMastered => pick('已掌握', 'Learned');
   String get swipeCorrect => pick('已订正', 'Corrected');
   String get swipeReopen => pick('未订正', 'Not fixed');
   String get swipeDelete => pick('删除', 'Delete');
@@ -497,7 +497,7 @@ class Copy {
   String get wrongAnswerReview => pick('错题讲解', 'Wrong Answer Review');
   String get yourAnswerTitle => pick('你的答案', 'Your Answer');
   String get correctAnswerTitle => pick('正确答案', 'Correct Answer');
-  String get markMasteredAction => pick('标为已掌握', 'Mark as Mastered');
+  String get markMasteredAction => pick('已掌握', 'Learned');
   String get subscribe => pick('订阅', 'Subscribe');
   String get wrongPracticeParent => pick(
     '错题练习需要家长登录并订阅。请家长在设置里打开。',
