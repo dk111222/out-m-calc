@@ -1247,7 +1247,7 @@ class _AnswerBlock extends StatelessWidget {
           children: [
             Text(label, textAlign: TextAlign.center, style: caption),
             const SizedBox(height: 4),
-            Text(value, textAlign: TextAlign.center, style: number),
+            MathText(text: value, style: number),
           ],
         ),
       ),

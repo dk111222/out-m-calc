@@ -995,7 +995,8 @@ class _AnswerEntryState extends State<AnswerEntry> {
   }
 }
 
-final _fractionToken = RegExp(r'(\d+)/(\d+)');
+/// A fraction written as `3/10` or stored as `3,10`.
+final _fractionToken = RegExp(r'(\d+)[,/](\d+)');
 
 /// `3 + 2`  =  （  5  ）. An equation prompt such as `10+？=12` keeps both
 /// sides and still leaves a gap on each side of `=` and of the result.
@@ -1292,17 +1293,27 @@ class MarkLine extends StatelessWidget {
     final colors = AppColors.of(context);
     final correct = mark == 'correct';
     final color = correct ? colors.success : colors.danger;
-    final label = correct
-        ? Copy.of(context).correct
-        : Copy.of(context).notQuite;
+    if (!correct) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpace.s8),
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: Icon(
+            Icons.close,
+            color: color,
+            semanticLabel: Copy.of(context).notQuite,
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpace.s8),
       child: Row(
         children: [
-          Icon(correct ? Icons.check : Icons.close, color: color),
+          Icon(Icons.check, color: color),
           const SizedBox(width: AppSpace.s8),
           Text(
-            label,
+            Copy.of(context).correct,
             style: Theme.of(
               context,
             ).textTheme.titleMedium?.copyWith(color: color),

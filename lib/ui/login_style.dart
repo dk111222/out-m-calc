@@ -65,7 +65,6 @@ class LoginStyle {
   static const double pressScale = 0.98;
 
   // Type scale.
-  static const double titleSize = 28;
   static const double headlineSize = 22;
   static const double subtitleSize = 15;
   static const double buttonSize = 16;
@@ -82,17 +81,6 @@ class LoginStyle {
       default:
         return 'Roboto';
     }
-  }
-
-  static TextStyle title(TargetPlatform platform) {
-    return TextStyle(
-      fontFamily: fontFamily(platform),
-      fontSize: titleSize,
-      height: 34 / titleSize,
-      fontWeight: FontWeight.w700,
-      letterSpacing: -0.3,
-      color: textMain,
-    );
   }
 
   static TextStyle headline(TargetPlatform platform) {

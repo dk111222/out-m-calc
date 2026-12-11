@@ -7,6 +7,7 @@ import '../app/theme.dart';
 import '../domain/catalog.dart';
 import '../domain/core.dart';
 import '../l10n/copy.dart';
+import '../l10n/step_ask.dart';
 import '../l10n/trick_zh.dart';
 import '../domain/engine.dart';
 import '../domain/machines.dart';
@@ -646,6 +647,7 @@ class _PracticeDetail extends StatelessWidget {
   Widget build(BuildContext context) {
     final step = view.showingSteps ? item.steps[view.stepIndex] : null;
     final t = Copy.of(context);
+    final questionStyle = Theme.of(context).textTheme.bodyMedium;
     if (view.phase != 'locate' &&
         view.shownWrongFinal == null &&
         step == null &&
@@ -669,17 +671,33 @@ class _PracticeDetail extends StatelessWidget {
           ),
         if (step != null) ...[
           const SizedBox(height: AppSpace.s8),
-          Text(
-            t.pick(
-              '步骤（${step.number}/${item.steps.length}）： ${step.ask}',
-              'Step (${step.number}/${item.steps.length}): ${step.ask}',
-            ),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodyMedium,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Text(
+                  t.pick(
+                    '步骤（${step.number}/${item.steps.length}）： ${localizedStepAsk(step.ask, zh: true)}',
+                    'Step (${step.number}/${item.steps.length}): ${step.ask}',
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: questionStyle,
+                ),
+              ),
+              if (view.mark == 'wrong') ...[
+                const SizedBox(width: AppSpace.s8),
+                Icon(
+                  Icons.close,
+                  size: questionStyle?.fontSize,
+                  color: AppColors.of(context).danger,
+                  semanticLabel: t.notQuite,
+                ),
+              ],
+            ],
           ),
         ],
-        MarkLine(mark: view.mark),
+        if (view.mark != 'wrong') MarkLine(mark: view.mark),
       ],
     );
   }

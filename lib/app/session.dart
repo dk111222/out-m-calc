@@ -106,7 +106,8 @@ class AppController extends ChangeNotifier {
 
   String openLocation() {
     if (!ready || bootError != null) return '/loading';
-    return '/start';
+    if (!settings.signedIn) return '/sign-in';
+    return homeLocation();
   }
 
   bool _routeOpen(String loc, List<String> prefixes) {
@@ -122,11 +123,10 @@ class AppController extends ChangeNotifier {
       return loc == '/loading' ? null : '/loading';
     }
     if (!settings.signedIn) {
-      const account = ['/start', '/sign-in', '/terms', '/settings/privacy'];
+      const account = ['/sign-in', '/terms', '/settings/privacy'];
       return account.contains(loc) ? null : '/sign-in';
     }
     const childOk = [
-      '/start',
       '/child',
       '/tricks',
       '/practice',
@@ -147,7 +147,6 @@ class AppController extends ChangeNotifier {
     ];
     if (learners.isEmpty) {
       const open = [
-        '/start',
         '/child',
         '/tricks',
         '/report',

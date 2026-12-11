@@ -12,6 +12,7 @@ import '../app/providers.dart';
 import '../app/sign_in_failure.dart';
 import '../l10n/copy.dart';
 import '../ui/login_style.dart';
+import '../ui/sumlet_wordmark.dart';
 
 /// Parent sign-in for a children's math app.
 ///
@@ -130,11 +131,7 @@ class _SignInPageState extends ConsumerState<SignInPage>
       children: [
         const _MathMark(),
         const SizedBox(height: LoginStyle.logoToName),
-        Text(
-          'Sumlet',
-          textAlign: TextAlign.center,
-          style: LoginStyle.title(platform),
-        ),
+        const SumletWordmark(),
         const SizedBox(height: LoginStyle.nameToHeadline),
         Text(
           t.signInHeadline,

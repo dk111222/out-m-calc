@@ -38,7 +38,6 @@ GoRouter buildRouter(AppController app) {
     redirect: (context, state) => app.redirect(state.uri.path),
     routes: [
       GoRoute(path: '/loading', builder: (_, _) => const LoadingPage()),
-      GoRoute(path: '/start', builder: (_, _) => const StartPage()),
       GoRoute(
         path: '/learner/new',
         builder: (_, state) =>

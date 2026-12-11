@@ -17,9 +17,18 @@ class SumletWordmark extends StatelessWidget {
 
   static const name = 'Sumlet';
 
+  /// Matches the splash wordmark: a 200×80 image whose letters are 42px tall.
+  /// Source Sans 3 Semibold draws that ink height at 58px.
+  static const splashSize = 58.0;
+
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.titleMedium;
+    const style = TextStyle(
+      fontFamily: 'Source Sans 3',
+      fontSize: splashSize,
+      height: 80 / splashSize,
+      fontWeight: FontWeight.w600,
+    );
     return Text.rich(
       TextSpan(
         children: [

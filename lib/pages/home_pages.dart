@@ -20,7 +20,6 @@ import '../ui/home_child_photo_grade_button.dart';
 import '../ui/kit.dart';
 import '../ui/pinned_child_header.dart';
 import '../ui/platform_prompt.dart';
-import '../ui/sumlet_wordmark.dart';
 import 'avatar_crop_page.dart';
 import 'speed_form.dart';
 
@@ -49,47 +48,6 @@ class LoadingPage extends ConsumerWidget {
             AppButton(label: t.tryAgain, onPressed: () => app.boot()),
           ],
         ],
-      ),
-    );
-  }
-}
-
-/// Splash. A tap anywhere opens home when a session is already open,
-/// and the sign-in page when nobody is signed in.
-class StartPage extends ConsumerWidget {
-  const StartPage({super.key});
-
-  static const _field = Color(0xFFFFF4CC);
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final app = ref.watch(appProvider);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => context.go(
-        app.settings.signedIn ? app.homeLocation() : '/sign-in',
-      ),
-      child: const ColoredBox(
-        color: _field,
-        child: SizedBox.expand(
-          child: SafeArea(
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Image(
-                    image: AssetImage('brand/sumlet-icon.png'),
-                    width: 160,
-                    height: 160,
-                    fit: BoxFit.fill,
-                  ),
-                  SizedBox(height: 16),
-                  SumletWordmark(),
-                ],
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -488,10 +446,7 @@ class ChildHomePage extends ConsumerWidget {
     if (learner == null) {
       return PageFrame(
         title: t.todayPractice,
-        body: const Align(
-          alignment: Alignment.topCenter,
-          child: SumletWordmark(),
-        ),
+        body: const SizedBox.shrink(),
       );
     }
     final drills = factDrills(learner.grade);
@@ -507,8 +462,6 @@ class ChildHomePage extends ConsumerWidget {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SumletWordmark(),
-          const SizedBox(height: AppSpace.s12),
           Expanded(
             child: PinnedChildHeader(
               header: (collapsed) => _LearnerHomeCard(
