@@ -1,12 +1,15 @@
 import 'dart:io' show Platform;
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:printing/printing.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 import '../app/platform_auth.dart';
 import '../app/providers.dart';
@@ -464,12 +467,12 @@ class SettingsPage extends ConsumerWidget {
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(t.userAgreement),
-              onTap: () => context.go('/terms?from=settings'),
+              onTap: () => context.push('/terms'),
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(t.privacyPolicy),
-              onTap: () => context.go('/settings/privacy'),
+              onTap: () => context.push('/settings/privacy'),
             ),
             const SizedBox(height: AppSpace.s16),
             Text(
@@ -563,12 +566,12 @@ class MeSettingsCard extends ConsumerWidget {
             ListTile(
               title: Text(t.userAgreement),
               trailing: Icon(Icons.chevron_right, color: colors.textMuted),
-              onTap: () => context.go('/terms?from=me'),
+              onTap: () => context.push('/terms'),
             ),
             ListTile(
               title: Text(t.privacyAgreement),
               trailing: Icon(Icons.chevron_right, color: colors.textMuted),
-              onTap: () => context.go('/settings/privacy?from=me'),
+              onTap: () => context.push('/settings/privacy'),
             ),
             if (settings.signedIn) ...[
               ListTile(
@@ -693,53 +696,15 @@ class TermsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = Copy.of(context);
     final from = GoRouterState.of(context).uri.queryParameters['from'];
-    return PageFrame(
-      title: t.userAgreement,
-      leading: IconButton(
-        tooltip: t.back,
-        onPressed: () => context.go(
-          from == 'sign-in'
-              ? '/sign-in'
-              : from == 'settings'
-              ? '/settings'
-              : '/prefs',
-        ),
-        icon: const Icon(Icons.arrow_back),
-      ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            t.pick(
-              'Sumlet 给家长或老师在这台设备上给孩子练习口算。可以选择 Google（Android 手机）、Apple（iPhone）或本地游客登录。',
-              'Sumlet lets a parent or teacher practice mental math with a child on this device. Sign in with Google on an Android phone, with Apple on an iPhone, or as a local guest.',
-            ),
-          ),
-          const SizedBox(height: AppSpace.s12),
-          Text(
-            t.pick(
-              '本地游客没有密码，也不会上传。Google 和 Apple 只用来认出这台设备上的家长，练习、孩子名字和登录都留在这台设备上。',
-              'A local guest has no password and is not uploaded. Google and Apple only identify the parent on this device. Practice, child names, and the sign-in stay on this device.',
-            ),
-          ),
-          const SizedBox(height: AppSpace.s12),
-          Text(
-            t.pick(
-              '一台设备保留一个登录。要换登录，先在设置里删除账号。删除会清掉本机上的登录、孩子和练习。',
-              'One sign-in is kept on a device. To use another, delete the account in Settings. That removes the sign-in, the children, and the practice on this device.',
-            ),
-          ),
-          const SizedBox(height: AppSpace.s12),
-          Text(
-            t.pick(
-              '学技巧和速算不需要登录。应用不显示广告。',
-              'Lessons and speed drills do not need a sign-in. The app does not show ads.',
-            ),
-          ),
-        ],
-      ),
+    return _PolicyWebPage(
+      title: Copy.of(context).userAgreement,
+      url: 'https://sumlet.tv95271.top/terms.html',
+      fallback: from == 'sign-in'
+          ? '/sign-in'
+          : from == 'settings'
+          ? '/settings'
+          : '/prefs',
     );
   }
 }
@@ -750,58 +715,164 @@ class PrivacyPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final from = GoRouterState.of(context).uri.queryParameters['from'];
-    return PageFrame(
+    return _PolicyWebPage(
       title: Copy.of(context).privacyPolicy,
-      leading: IconButton(
-        tooltip: Copy.of(context).back,
-        onPressed: () => context.go(
-          from == 'sign-in'
-              ? '/sign-in'
-              : from == 'me'
-              ? '/prefs'
-              : '/settings',
+      url: 'https://sumlet.tv95271.top/privacy.html',
+      fallback: from == 'sign-in'
+          ? '/sign-in'
+          : from == 'me'
+          ? '/prefs'
+          : '/settings',
+    );
+  }
+}
+
+class _PolicyWebPage extends StatefulWidget {
+  const _PolicyWebPage({
+    required this.title,
+    required this.url,
+    required this.fallback,
+  });
+
+  final String title;
+  final String url;
+  final String fallback;
+
+  @override
+  State<_PolicyWebPage> createState() => _PolicyWebPageState();
+}
+
+class _PolicyWebPageState extends State<_PolicyWebPage> {
+  WebViewController? _controller;
+  var _loading = true;
+  var _failed = false;
+  var _closing = false;
+  var _dragX = 0.0;
+
+  void _close() {
+    if (_closing || !mounted) return;
+    _closing = true;
+    if (context.canPop()) {
+      context.pop();
+      return;
+    }
+    context.go(widget.fallback);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (WebViewPlatform.instance == null) {
+      _loading = false;
+      return;
+    }
+    final controller = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.disabled)
+      ..setBackgroundColor(const Color(0xFFFFF6D8))
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onPageFinished: (_) {
+            if (!mounted || _failed) return;
+            setState(() => _loading = false);
+          },
+          onWebResourceError: (error) {
+            if (error.isForMainFrame == false || !mounted) return;
+            setState(() {
+              _loading = false;
+              _failed = true;
+            });
+          },
         ),
-        icon: const Icon(Icons.arrow_back),
-      ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            Copy.of(context).pick(
-              'Sumlet 把练习存在这台设备上。学技巧和速算不需要账号。错题练习需要家长登录：Android 使用 Google，iPhone 使用 Apple。登录只留在这台设备上。设置里的「删除账号」会清掉这个登录、孩子和练习。',
-              'Sumlet stores practice on this device. Lessons and speed drills do not ask for an account. Wrong-problem practice asks a parent to sign in: Android uses Google, and iPhone uses Apple. That sign-in stays on this device. Delete account in Settings removes the sign-in, the children, and the practice.',
-            ),
+      )
+      ..loadRequest(Uri.parse(widget.url));
+    _controller = controller;
+  }
+
+  void _reload() {
+    final controller = _controller;
+    if (controller == null) return;
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    controller.loadRequest(Uri.parse(widget.url));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Copy.of(context);
+    final controller = _controller;
+    return Stack(
+      children: [
+        PageFrame(
+          title: widget.title,
+          scroll: false,
+          padding: EdgeInsets.zero,
+          leading: IconButton(
+            tooltip: t.back,
+            onPressed: _close,
+            icon: const Icon(Icons.arrow_back),
           ),
-          const SizedBox(height: AppSpace.s12),
-          Text(
-            Copy.of(context).pick(
-              '孩子名字可以不填。留空时会用“学员”。访客练习也用同样的方式保存。',
-              'A learner name is optional. If you leave it blank, the app uses Learner. Guest practice is stored the same way.',
-            ),
+          body: controller == null
+              ? const SizedBox.expand()
+              : Stack(
+                  children: [
+                    WebViewWidget(
+                      controller: controller,
+                      gestureRecognizers:
+                          <Factory<OneSequenceGestureRecognizer>>{
+                            Factory<VerticalDragGestureRecognizer>(
+                              () => VerticalDragGestureRecognizer(),
+                            ),
+                            Factory<TapGestureRecognizer>(
+                              () => TapGestureRecognizer(),
+                            ),
+                          },
+                    ),
+                    if (_failed)
+                      ColoredBox(
+                        color: AppColors.of(context).bg,
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(AppSpace.s16),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  t.signInNetwork,
+                                  textAlign: TextAlign.center,
+                                ),
+                                const SizedBox(height: AppSpace.s12),
+                                AppButton(
+                                  label: t.tryAgain,
+                                  onPressed: _reload,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      )
+                    else if (_loading)
+                      const Center(child: CircularProgressIndicator()),
+                  ],
+                ),
+        ),
+        Positioned(
+          left: 0,
+          top: 0,
+          bottom: 0,
+          width: 28,
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onHorizontalDragStart: (_) => _dragX = 0,
+            onHorizontalDragUpdate: (details) => _dragX += details.delta.dx,
+            onHorizontalDragEnd: (details) {
+              final velocity = details.primaryVelocity ?? 0;
+              if (_dragX > 64 || velocity > 400) _close();
+            },
           ),
-          const SizedBox(height: AppSpace.s12),
-          Text(
-            Copy.of(context).pick(
-              '家长密码以哈希保存，不保存那四位数字。',
-              'The parent code is stored as a hash, not as the four digits.',
-            ),
-          ),
-          const SizedBox(height: AppSpace.s12),
-          Text(
-            Copy.of(context).pick(
-              '应用不显示广告。这一版不会把使用数据发送到别处。设置里的开关只记录你的选择。',
-              'The app does not show ads. This version does not send usage numbers anywhere. The switch in Settings only records your choice.',
-            ),
-          ),
-          const SizedBox(height: AppSpace.s12),
-          Text(
-            Copy.of(context).pick(
-              '删除账号或删除这台设备上的全部数据，都会清掉孩子、练习和家长密码。之后应用会重新开始。',
-              'Delete account, or delete all data on this device, erases learners, practice, and the parent code. After that, the app starts over.',
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -1073,7 +1144,7 @@ class _WorksheetPageState extends ConsumerState<WorksheetPage> {
     while (problems.length < 20 && guard < 80) {
       guard += 1;
       final problem = generateTrick(trickId, standard: true, rng: rng);
-      if (seen.add(problem.signature) || guard > 40) problems.add(problem);
+      if (seen.add(shownQuestion(problem))) problems.add(problem);
     }
     return problems;
   }

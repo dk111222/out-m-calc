@@ -306,11 +306,12 @@ h2 {
 
 .legal {
   width: min(var(--read), calc(100% - 40px));
-  margin: 28px auto 0;
+  margin: 48px auto 72px;
 }
 
 .legal h1 {
   font-size: clamp(1.8rem, 3vw, 2.5rem);
+  text-align: center;
 }
 
 .meta {

@@ -2062,16 +2062,45 @@ int _dollars(Random rng, bool standard, {required int rate}) {
   return 10 * (1 + rng.nextInt(20));
 }
 
+/// The question a child sees. Extra spaces do not make a second question.
+String shownQuestion(Problem problem) =>
+    problem.prompt.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+/// Draws until the question is new in this round. Returns null when the
+/// pool has no unused question left.
+Problem? drawUnique(Set<String> seen, Problem Function() build) {
+  for (var i = 0; i < 80; i++) {
+    final problem = build();
+    if (seen.add(shownQuestion(problem))) return problem;
+  }
+  return null;
+}
+
+List<Problem> _uniqueRound(List<Problem Function()> slots) {
+  final seen = <String>{};
+  final items = <Problem>[];
+  for (final slot in slots) {
+    final problem = drawUnique(seen, slot);
+    if (problem != null) items.add(problem);
+  }
+  return items;
+}
+
 List<Problem> buildLearnRound({
   required String trickId,
   required bool standard,
   required List<Problem> reviews,
   required Random rng,
 }) {
-  final fresh = <Problem>[];
   final seen = <String>{};
+  final reviewItems = <Problem>[];
+  for (final review in reviews) {
+    if (reviewItems.length == 5) break;
+    if (seen.add(shownQuestion(review))) reviewItems.add(review);
+  }
+  final fresh = <Problem>[];
   var guard = 0;
-  while (fresh.length < 10 && guard < 60) {
+  while (fresh.length < 10 && guard < 120) {
     guard += 1;
     final guided = fresh.length < 3;
     final problem = generateTrick(
@@ -2080,9 +2109,9 @@ List<Problem> buildLearnRound({
       rng: rng,
       guided: guided,
     );
-    if (seen.add(problem.signature) || guard > 40) fresh.add(problem);
+    if (seen.add(shownQuestion(problem))) fresh.add(problem);
   }
-  return [...reviews.take(5), ...fresh];
+  return [...reviewItems, ...fresh];
 }
 
 Problem speedAdd(int a, int b) => Problem(
@@ -2420,11 +2449,17 @@ List<Problem> buildSpeedQueue(
 }) {
   final count = config.limitMode == 'count' ? config.limitValue : 40;
   if (!digitDrillApplies(config, grade)) {
-    return List.generate(count, (_) => nextSpeedProblem(config, grade, rng));
+    return _uniqueRound([
+      for (var i = 0; i < count; i++)
+        () => nextSpeedProblem(config, grade, rng, level: level),
+    ]);
   }
   final used = <String>{};
+  final seen = <String>{};
   final items = <Problem>[];
-  for (var i = 0; i < count; i++) {
+  var guard = 0;
+  while (items.length < count && guard < count + 40) {
+    guard += 1;
     final before = used.length;
     final problem = nextDigitProblem(
       config,
@@ -2434,7 +2469,7 @@ List<Problem> buildSpeedQueue(
       used: used,
     );
     if (used.length == before) break;
-    items.add(problem);
+    if (seen.add(shownQuestion(problem))) items.add(problem);
   }
   if (count > 0 && items.length * 10 < count * 8) {
     developer.log(
@@ -2645,17 +2680,17 @@ String _speedDivide(SpeedConfig config, String grade, bool zh) {
 /// Twenty kindergarten problems: fluency within 5, counting within 10,
 /// one more and one less, and the pairs that make 5 and 10.
 List<Problem> buildKindergartenDaily(Random rng) {
-  final items = <Problem>[
-    for (var i = 0; i < 4; i++) _withinFiveAdd(rng),
-    for (var i = 0; i < 4; i++) _withinFiveSub(rng),
-    for (var i = 0; i < 3; i++) _withinTenAdd(rng),
-    for (var i = 0; i < 3; i++) _withinTenSub(rng),
-    for (var i = 0; i < 2; i++) oneMore(rng.nextInt(10)),
-    oneLess(1 + rng.nextInt(10)),
-    pairsToFive(rng.nextInt(6)),
-    pairsToFive(rng.nextInt(6)),
-    pairsToTen(rng.nextInt(10)),
-  ];
+  final items = _uniqueRound([
+    for (var i = 0; i < 4; i++) () => _withinFiveAdd(rng),
+    for (var i = 0; i < 4; i++) () => _withinFiveSub(rng),
+    for (var i = 0; i < 3; i++) () => _withinTenAdd(rng),
+    for (var i = 0; i < 3; i++) () => _withinTenSub(rng),
+    for (var i = 0; i < 2; i++) () => oneMore(rng.nextInt(10)),
+    () => oneLess(1 + rng.nextInt(10)),
+    () => pairsToFive(rng.nextInt(6)),
+    () => pairsToFive(rng.nextInt(6)),
+    () => pairsToTen(rng.nextInt(10)),
+  ]);
   items.shuffle(rng);
   return items;
 }
@@ -2687,19 +2722,21 @@ Problem _withinTenSub(Random rng) {
 /// Twenty first-grade problems: facts within 10 and 20, doubles, bonds to 20,
 /// ten more and ten less, and adding tens.
 List<Problem> buildGradeOneDaily(Random rng) {
-  final tens = 1 + rng.nextInt(8);
-  final items = <Problem>[
-    for (var i = 0; i < 2; i++) _fluencyTenAdd(rng),
-    for (var i = 0; i < 2; i++) _fluencyTenSub(rng),
-    for (var i = 0; i < 4; i++) _crossTenAdd(rng),
-    for (var i = 0; i < 3; i++) _withinTwentySub(rng),
-    for (var i = 0; i < 2; i++) gradeOneDoubles(6 + rng.nextInt(5)),
-    for (var i = 0; i < 2; i++) nearDoubles(5 + rng.nextInt(5)),
-    for (var i = 0; i < 2; i++) pairsToTwenty(rng.nextInt(21)),
-    tenMore(10 + rng.nextInt(81)),
-    tenLess(10 + rng.nextInt(90)),
-    addTens(tens, 1 + rng.nextInt(9 - tens)),
-  ];
+  final items = _uniqueRound([
+    for (var i = 0; i < 2; i++) () => _fluencyTenAdd(rng),
+    for (var i = 0; i < 2; i++) () => _fluencyTenSub(rng),
+    for (var i = 0; i < 4; i++) () => _crossTenAdd(rng),
+    for (var i = 0; i < 3; i++) () => _withinTwentySub(rng),
+    for (var i = 0; i < 2; i++) () => gradeOneDoubles(6 + rng.nextInt(5)),
+    for (var i = 0; i < 2; i++) () => nearDoubles(5 + rng.nextInt(5)),
+    for (var i = 0; i < 2; i++) () => pairsToTwenty(rng.nextInt(21)),
+    () => tenMore(10 + rng.nextInt(81)),
+    () => tenLess(10 + rng.nextInt(90)),
+    () {
+      final tens = 1 + rng.nextInt(8);
+      return addTens(tens, 1 + rng.nextInt(9 - tens));
+    },
+  ]);
   items.shuffle(rng);
   return items;
 }
@@ -2735,21 +2772,21 @@ Problem _withinTwentySub(Random rng) {
 /// Twenty second-grade problems: facts within 20, two-digit place value,
 /// a pair to 100, 100 more and 100 less, and the 2, 5, and 10 tables.
 List<Problem> buildGradeTwoDaily(Random rng) {
-  final items = <Problem>[
-    for (var i = 0; i < 2; i++) _gradeTwoWithin20Add(rng),
-    for (var i = 0; i < 2; i++) _gradeTwoWithin20Sub(rng),
-    for (var i = 0; i < 3; i++) _gradeTwoAddOnes(rng),
-    for (var i = 0; i < 2; i++) _gradeTwoAddTens(rng),
-    for (var i = 0; i < 2; i++) _gradeTwoSubTens(rng),
-    for (var i = 0; i < 2; i++) _gradeTwoSubOnes(rng),
-    _gradeTwoSum(rng),
-    pairsToHundred(rng.nextInt(11)),
-    hundredMore(100 + rng.nextInt(801)),
-    hundredLess(100 + rng.nextInt(900)),
-    timesTwo(1 + rng.nextInt(10)),
-    timesFiveTable(1 + rng.nextInt(10)),
-    timesTenTable(1 + rng.nextInt(10)),
-  ];
+  final items = _uniqueRound([
+    for (var i = 0; i < 2; i++) () => _gradeTwoWithin20Add(rng),
+    for (var i = 0; i < 2; i++) () => _gradeTwoWithin20Sub(rng),
+    for (var i = 0; i < 3; i++) () => _gradeTwoAddOnes(rng),
+    for (var i = 0; i < 2; i++) () => _gradeTwoAddTens(rng),
+    for (var i = 0; i < 2; i++) () => _gradeTwoSubTens(rng),
+    for (var i = 0; i < 2; i++) () => _gradeTwoSubOnes(rng),
+    () => _gradeTwoSum(rng),
+    () => pairsToHundred(rng.nextInt(11)),
+    () => hundredMore(100 + rng.nextInt(801)),
+    () => hundredLess(100 + rng.nextInt(900)),
+    () => timesTwo(1 + rng.nextInt(10)),
+    () => timesFiveTable(1 + rng.nextInt(10)),
+    () => timesTenTable(1 + rng.nextInt(10)),
+  ]);
   items.shuffle(rng);
   return items;
 }
@@ -2757,18 +2794,18 @@ List<Problem> buildGradeTwoDaily(Random rng) {
 /// Twenty third-grade problems: 3, 4, 6, 7, and 8 facts, a one-digit
 /// number times tens, hundreds added or taken away, and rounding.
 List<Problem> buildGradeThreeDaily(Random rng) {
-  final items = <Problem>[
-    for (var i = 0; i < 4; i++) _gradeThreeFact(rng),
-    for (var i = 0; i < 4; i++) _gradeThreeQuotient(rng),
+  final items = _uniqueRound([
+    for (var i = 0; i < 4; i++) () => _gradeThreeFact(rng),
+    for (var i = 0; i < 4; i++) () => _gradeThreeQuotient(rng),
     for (var i = 0; i < 2; i++)
-      timesTens(2 + rng.nextInt(8), 2 + rng.nextInt(8)),
-    for (var i = 0; i < 2; i++) _plusHundreds(rng, true),
-    for (var i = 0; i < 2; i++) _minusHundreds(rng, true),
-    for (var i = 0; i < 2; i++) _gradeThreeAddOnes(rng),
-    for (var i = 0; i < 2; i++) _roundTen(rng, true),
-    _roundHundred(rng, true),
-    _gradeThreeSubTens(rng),
-  ];
+      () => timesTens(2 + rng.nextInt(8), 2 + rng.nextInt(8)),
+    for (var i = 0; i < 2; i++) () => _plusHundreds(rng, true),
+    for (var i = 0; i < 2; i++) () => _minusHundreds(rng, true),
+    for (var i = 0; i < 2; i++) () => _gradeThreeAddOnes(rng),
+    for (var i = 0; i < 2; i++) () => _roundTen(rng, true),
+    () => _roundHundred(rng, true),
+    () => _gradeThreeSubTens(rng),
+  ]);
   items.shuffle(rng);
   return items;
 }
@@ -2840,22 +2877,22 @@ Problem _roundHundred(Random rng, bool standard) {
 /// Twenty fourth-grade problems: the 12 table, two-digit and three-digit
 /// products, place value by 10 and 100, and thousands.
 List<Problem> buildGradeFourDaily(Random rng) {
-  final items = <Problem>[
-    for (var i = 0; i < 2; i++) _gradeFourFact(rng),
-    for (var i = 0; i < 3; i++) _gradeFourQuotient(rng),
-    for (var i = 0; i < 2; i++) _gradeFourSplit(rng),
-    for (var i = 0; i < 2; i++) _gradeFourThree(rng),
-    for (var i = 0; i < 2; i++) _gradeFourPair(rng),
-    timesNine(2 + rng.nextInt(11)),
-    timesTwelve(2 + rng.nextInt(11)),
-    timesHundred(12 + rng.nextInt(69)),
-    _divideByTen(rng, true),
-    divideByHundred(4 + rng.nextInt(93)),
-    _plusThousands(rng, true),
-    _minusThousands(rng, true),
-    _roundThousand(rng, true),
-    _threeFactors(rng, true),
-  ];
+  final items = _uniqueRound([
+    for (var i = 0; i < 2; i++) () => _gradeFourFact(rng),
+    for (var i = 0; i < 3; i++) () => _gradeFourQuotient(rng),
+    for (var i = 0; i < 2; i++) () => _gradeFourSplit(rng),
+    for (var i = 0; i < 2; i++) () => _gradeFourThree(rng),
+    for (var i = 0; i < 2; i++) () => _gradeFourPair(rng),
+    () => timesNine(2 + rng.nextInt(11)),
+    () => timesTwelve(2 + rng.nextInt(11)),
+    () => timesHundred(12 + rng.nextInt(69)),
+    () => _divideByTen(rng, true),
+    () => divideByHundred(4 + rng.nextInt(93)),
+    () => _plusThousands(rng, true),
+    () => _minusThousands(rng, true),
+    () => _roundThousand(rng, true),
+    () => _threeFactors(rng, true),
+  ]);
   items.shuffle(rng);
   return items;
 }
@@ -2963,25 +3000,25 @@ Problem _roundFourHundred(Random rng, bool standard) {
 /// Twenty fifth-grade problems: decimal place value, tenths, a fraction
 /// of a quantity, the common percents, and a power of ten.
 List<Problem> buildGradeFiveDaily(Random rng) {
-  final items = <Problem>[
-    for (var i = 0; i < 2; i++) _addTenths(rng, true),
-    for (var i = 0; i < 2; i++) _subTenths(rng, true),
-    for (var i = 0; i < 2; i++) _tenthsTimes(rng, true),
-    _decimalShift(rng, true, times: true),
-    _decimalShift(rng, true, times: true, hundred: true),
-    _decimalShift(rng, true, times: false),
-    divideByThousand((8 + rng.nextInt(30)) * 10),
-    _half(rng, true),
-    _fractionOf(rng, true),
-    percent50(_percentAmount(rng, true)),
-    percent25(_percentAmount(rng, true)),
-    percentOf(10, _percentAmount(rng, true)),
-    percent20(_percentAmount(rng, true)),
-    _roundWhole(rng, true),
-    _roundTenth(rng, true),
-    cube(2 + rng.nextInt(9)),
-    timesFifty(2 + rng.nextInt(19)),
-  ];
+  final items = _uniqueRound([
+    for (var i = 0; i < 2; i++) () => _addTenths(rng, true),
+    for (var i = 0; i < 2; i++) () => _subTenths(rng, true),
+    for (var i = 0; i < 2; i++) () => _tenthsTimes(rng, true),
+    () => _decimalShift(rng, true, times: true),
+    () => _decimalShift(rng, true, times: true, hundred: true),
+    () => _decimalShift(rng, true, times: false),
+    () => divideByThousand((8 + rng.nextInt(30)) * 10),
+    () => _half(rng, true),
+    () => _fractionOf(rng, true),
+    () => percent50(_percentAmount(rng, true)),
+    () => percent25(_percentAmount(rng, true)),
+    () => percentOf(10, _percentAmount(rng, true)),
+    () => percent20(_percentAmount(rng, true)),
+    () => _roundWhole(rng, true),
+    () => _roundTenth(rng, true),
+    () => cube(2 + rng.nextInt(9)),
+    () => timesFifty(2 + rng.nextInt(19)),
+  ]);
   items.shuffle(rng);
   return items;
 }

@@ -263,7 +263,7 @@ List<Problem> targetedProblems(
   while (problems.length < count && guard < 40) {
     guard += 1;
     final problem = _like(focus, hi, rng);
-    if (used.add(problem.prompt) || guard > 30) problems.add(problem);
+    if (used.add(shownQuestion(problem))) problems.add(problem);
   }
   return problems;
 }

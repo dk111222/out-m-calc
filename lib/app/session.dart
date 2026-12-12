@@ -1568,18 +1568,21 @@ class PracticeController extends ChangeNotifier {
     final learner = app.active;
     if (learner == null || items.isEmpty) return;
     _logged = false;
-    final problems = [
-      for (final item in items)
-        Problem(
-          trickId: item.trickId.isEmpty ? 'repair' : item.trickId,
-          prompt: item.prompt,
-          finalAnswer: item.correctAnswer,
-          steps: _repairSteps(item),
-          guided: true,
-          review: true,
-          repairWrongId: item.id,
-        ),
-    ];
+    final seen = <String>{};
+    final problems = <Problem>[];
+    for (final item in items) {
+      final problem = Problem(
+        trickId: item.trickId.isEmpty ? 'repair' : item.trickId,
+        prompt: item.prompt,
+        finalAnswer: item.correctAnswer,
+        steps: _repairSteps(item),
+        guided: true,
+        review: true,
+        repairWrongId: item.id,
+      );
+      if (seen.add(shownQuestion(problem))) problems.add(problem);
+    }
+    if (problems.isEmpty) return;
     view = PracticeView.start(
       learnerId: learner.id,
       trickId: problems.first.trickId,

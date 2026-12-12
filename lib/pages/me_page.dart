@@ -405,12 +405,12 @@ class SettingList extends ConsumerWidget {
       _SettingRow(
         icon: Icons.description_outlined,
         label: t.userAgreement,
-        onTap: () => context.go('/terms?from=me'),
+        onTap: () => context.push('/terms'),
       ),
       _SettingRow(
         icon: Icons.shield_outlined,
         label: t.privacyPolicy,
-        onTap: () => context.go('/settings/privacy?from=me'),
+        onTap: () => context.push('/settings/privacy'),
       ),
       _SettingRow(
         icon: Icons.info_outline,
@@ -662,10 +662,10 @@ class _FeedbackPageState extends ConsumerState<FeedbackPage> {
     if (text.isEmpty || _busy) return;
     setState(() => _busy = true);
     try {
-      await ref.read(appProvider).store.saveFeedback(
-        text,
-        contact: _contact.text.trim(),
-      );
+      await ref
+          .read(appProvider)
+          .store
+          .saveFeedback(text, contact: _contact.text.trim());
       if (!mounted) return;
       _text.clear();
       _contact.clear();

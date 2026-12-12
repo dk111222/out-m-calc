@@ -6,11 +6,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:stepmath/app/providers.dart';
 import 'package:stepmath/app/session.dart';
 import 'package:stepmath/app/sign_in_failure.dart';
 import 'package:stepmath/pages/error_collection_page.dart';
+import 'package:stepmath/pages/extra_pages.dart';
 import 'package:stepmath/l10n/copy.dart';
 import 'package:stepmath/pages/training_record_page.dart';
 import 'package:stepmath/pages/home_pages.dart';
@@ -329,6 +331,47 @@ void main() {
         expect(b, lessThanOrEqualTo(a));
       }
     }
+  });
+
+  test('one training round does not repeat a question', () {
+    void unique(List<Problem> items) {
+      final prompts = items.map(shownQuestion).toList();
+      expect(prompts.toSet(), hasLength(prompts.length));
+    }
+
+    for (final seed in [1, 4, 9, 21]) {
+      unique(buildKindergartenDaily(Random(seed)));
+      unique(buildGradeOneDaily(Random(seed)));
+      unique(buildGradeTwoDaily(Random(seed)));
+      unique(buildGradeThreeDaily(Random(seed)));
+      unique(buildGradeFourDaily(Random(seed)));
+      unique(buildGradeFiveDaily(Random(seed)));
+      expect(buildKindergartenDaily(Random(seed)), hasLength(20));
+      expect(buildGradeOneDaily(Random(seed)), hasLength(20));
+      expect(buildGradeTwoDaily(Random(seed)), hasLength(20));
+      expect(buildGradeThreeDaily(Random(seed)), hasLength(20));
+      expect(buildGradeFourDaily(Random(seed)), hasLength(20));
+      expect(buildGradeFiveDaily(Random(seed)), hasLength(20));
+    }
+    final doubles = buildLearnRound(
+      trickId: 'k-doubles',
+      standard: true,
+      reviews: [doublesTo(2), doublesTo(2)],
+      rng: Random(2),
+    );
+    unique(doubles);
+    expect(doubles, hasLength(5));
+    expect(doubles.where((item) => item.prompt == '2 + 2'), hasLength(1));
+    final speed = buildSpeedQueue(speedDefault('3'), '3', Random(1));
+    unique(speed);
+    expect(speed, hasLength(20));
+    final counted = buildSpeedQueue(
+      speedDefault('1').copyWith(limitValue: 60),
+      '1',
+      Random(1),
+    );
+    unique(counted);
+    expect(counted, hasLength(60));
   });
 
   test('first grade daily practice stays inside the grade 1 facts', () {
@@ -1703,6 +1746,49 @@ void main() {
       await directory.delete(recursive: true);
     },
   );
+
+  testWidgets('terms and privacy open the site pages', (tester) async {
+    final router = GoRouter(
+      initialLocation: '/settings',
+      routes: [
+        GoRoute(path: '/terms', builder: (_, _) => const TermsPage()),
+        GoRoute(
+          path: '/settings/privacy',
+          builder: (_, _) => const PrivacyPage(),
+        ),
+        GoRoute(path: '/sign-in', builder: (_, _) => const Text('sign-in')),
+        GoRoute(path: '/settings', builder: (_, _) => const Text('settings')),
+        GoRoute(path: '/prefs', builder: (_, _) => const Text('prefs')),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      MaterialApp.router(
+        theme: buildTheme(Brightness.light),
+        routerConfig: router,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    router.push('/terms');
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(TermsPage), findsOneWidget);
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(find.text('settings'), findsOneWidget);
+    expect(find.byType(TermsPage), findsNothing);
+
+    router.push('/settings/privacy');
+    await tester.pumpAndSettle();
+    expect(find.byType(PrivacyPage), findsOneWidget);
+    final origin = tester.getTopLeft(find.byType(PrivacyPage));
+    await tester.dragFrom(origin + const Offset(12, 180), const Offset(200, 0));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('settings'), findsOneWidget);
+    expect(find.byType(PrivacyPage), findsNothing);
+  });
 
   test('finishing practice keeps the other children on screen', () async {
     final directory = await Directory.systemTemp.createTemp('stepmath-keep');

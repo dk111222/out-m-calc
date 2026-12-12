@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:go_router/go_router.dart';
 
 import '../pages/extra_pages.dart';
@@ -98,11 +99,16 @@ GoRouter buildRouter(AppController app) {
       GoRoute(path: '/account', builder: (_, _) => const AccountSettingsPage()),
       GoRoute(path: '/about', builder: (_, _) => const AboutPage()),
       GoRoute(path: '/family', builder: (_, _) => const FamilyReportPage()),
-      GoRoute(path: '/terms', builder: (_, _) => const TermsPage()),
+      GoRoute(
+        path: '/terms',
+        pageBuilder: (_, state) =>
+            CupertinoPage<void>(key: state.pageKey, child: const TermsPage()),
+      ),
       GoRoute(path: '/settings', builder: (_, _) => const SettingsPage()),
       GoRoute(
         path: '/settings/privacy',
-        builder: (_, _) => const PrivacyPage(),
+        pageBuilder: (_, state) =>
+            CupertinoPage<void>(key: state.pageKey, child: const PrivacyPage()),
       ),
       GoRoute(
         path: '/export/worksheet',

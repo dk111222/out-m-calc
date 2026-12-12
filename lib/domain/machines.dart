@@ -787,29 +787,39 @@ List<Problem> retargetDigitTail(
       (view.recordType.isEmpty && isDailyPractice(view.config, view.grade));
   final items = [...view.items];
   final used = <String>{};
+  final seen = <String>{};
   for (var i = 0; i < items.length; i++) {
     final replacing = i >= start && (!daily || _plainSpeed(items[i]));
     if (replacing) continue;
+    seen.add(shownQuestion(items[i]));
     final key = plainDigitKey(items[i].prompt);
     if (key != null) used.add(key);
   }
   for (var i = max(0, start); i < items.length; i++) {
     if (daily && !_plainSpeed(items[i])) continue;
     final operation = daily ? plainDigitOperation(items[i].prompt) : null;
-    final before = used.length;
-    final problem = nextDigitProblem(
-      view.config,
-      view.grade,
-      rng,
-      level: level,
-      used: used,
-      operation: operation,
-    );
-    if (used.length == before) {
+    Problem? picked;
+    for (var attempt = 0; attempt < 12; attempt++) {
+      final before = used.length;
+      final problem = nextDigitProblem(
+        view.config,
+        view.grade,
+        rng,
+        level: level,
+        used: used,
+        operation: operation,
+      );
+      if (used.length == before) break;
+      if (seen.add(shownQuestion(problem))) {
+        picked = problem;
+        break;
+      }
+    }
+    if (picked == null) {
       if (!daily) return items.sublist(0, i);
       continue;
     }
-    items[i] = problem;
+    items[i] = picked;
   }
   return items;
 }
@@ -924,13 +934,18 @@ SpeedEffect speedReveal(SpeedView view, Random rng) {
   var next = view.copy(locked: false, clearMark: true);
   if (next.current == null && next.config.limitMode == 'time') {
     final used = <String>{};
+    final seen = <String>{
+      for (final item in next.items) shownQuestion(item),
+    };
     for (final item in next.items) {
       final key = plainDigitKey(item.prompt);
       if (key != null) used.add(key);
     }
     final drill = digitDrillApplies(next.config, next.grade);
     final more = <Problem>[];
-    for (var i = 0; i < 10; i++) {
+    var guard = 0;
+    while (more.length < 10 && guard < 80) {
+      guard += 1;
       final before = used.length;
       final problem = nextSpeedProblem(
         next.config,
@@ -940,7 +955,7 @@ SpeedEffect speedReveal(SpeedView view, Random rng) {
         used: drill ? used : null,
       );
       if (drill && used.length == before) break;
-      more.add(problem);
+      if (seen.add(shownQuestion(problem))) more.add(problem);
     }
     if (more.isNotEmpty) next = next.copy(items: [...next.items, ...more]);
   }

@@ -265,16 +265,14 @@ class _SignInPageState extends ConsumerState<SignInPage>
         TextButton(
           style: style,
           onPressed: _busy == null
-              ? () => context.go('/settings/privacy?from=sign-in')
+              ? () => context.push('/settings/privacy')
               : null,
           child: Text(Copy.of(context).privacyPolicy),
         ),
         Text('|', style: LoginStyle.dividerLabel(platform)),
         TextButton(
           style: style,
-          onPressed: _busy == null
-              ? () => context.go('/terms?from=sign-in')
-              : null,
+          onPressed: _busy == null ? () => context.push('/terms') : null,
           child: Text(Copy.of(context).termsOfService),
         ),
       ],
