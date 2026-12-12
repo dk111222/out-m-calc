@@ -947,22 +947,7 @@
     }
   };
 
-  function stored() {
-    try {
-      return localStorage.getItem("stepmath-lang") || "";
-    } catch (error) {
-      return "";
-    }
-  }
-
   function initial() {
-    var query = new URLSearchParams(location.search).get("lang");
-    if (CODES.indexOf(query) !== -1) {
-      try { localStorage.setItem("stepmath-lang", query); } catch (error) {}
-      return query;
-    }
-    var saved = stored();
-    if (CODES.indexOf(saved) !== -1) return saved;
     return "en";
   }
 
@@ -986,26 +971,7 @@
     return text;
   }
 
-  function mount() {
-    var slot = document.querySelector("[data-lang-slot]");
-    if (!slot || document.getElementById("lang-switch")) return;
-    var select = document.createElement("select");
-    select.id = "lang-switch";
-    CODES.forEach(function (code) {
-      var option = document.createElement("option");
-      option.value = code;
-      option.textContent = NAMES[code];
-      if (code === current) option.selected = true;
-      select.appendChild(option);
-    });
-    select.addEventListener("change", function () {
-      current = CODES.indexOf(select.value) === -1 ? "en" : select.value;
-      try { localStorage.setItem("stepmath-lang", current); } catch (error) {}
-      apply();
-      document.dispatchEvent(new CustomEvent("stepmath-lang"));
-    });
-    slot.appendChild(select);
-  }
+  function mount() {}
 
   function apply() {
     document.documentElement.lang = HTML_LANG[current] || "en";

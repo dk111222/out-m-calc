@@ -1,4 +1,4 @@
-/* 商店上架后，把空字符串换成 App Store / Google Play 的地址。 */
+/* When the stores list the app, replace the empty strings with the App Store and Google Play URLs. */
 var STORE_URLS = {
   appStore: "",
   googlePlay: ""
