@@ -113,7 +113,7 @@ class _LearnerFormPageState extends ConsumerState<LearnerFormPage> {
         title: t.addLearner,
         leading: IconButton(
           tooltip: t.back,
-          onPressed: () => context.go('/prefs'),
+          onPressed: _leavePrevious,
           icon: const Icon(Icons.arrow_back),
         ),
         body: Column(
@@ -132,7 +132,7 @@ class _LearnerFormPageState extends ConsumerState<LearnerFormPage> {
       banner: app.banner,
       leading: IconButton(
         tooltip: t.back,
-        onPressed: () => context.go('/prefs'),
+        onPressed: _leavePrevious,
         icon: const Icon(Icons.arrow_back),
       ),
       bottom: Padding(
@@ -193,7 +193,7 @@ class _LearnerFormPageState extends ConsumerState<LearnerFormPage> {
                         if (!context.mounted) return;
                         context.go('/child');
                       } else {
-                        context.go('/prefs');
+                        _leavePrevious();
                       }
                     },
             ),
@@ -381,6 +381,15 @@ class _LearnerFormPageState extends ConsumerState<LearnerFormPage> {
       },
     );
     if (!mounted || !removed) return;
+    _leavePrevious();
+  }
+
+  void _leavePrevious() {
+    if (!mounted) return;
+    if (context.canPop()) {
+      context.pop();
+      return;
+    }
     context.go('/prefs');
   }
 }
@@ -444,10 +453,7 @@ class ChildHomePage extends ConsumerWidget {
     final learner = app.active;
     final t = Copy.of(context);
     if (learner == null) {
-      return PageFrame(
-        title: t.todayPractice,
-        body: const SizedBox.shrink(),
-      );
+      return PageFrame(title: t.todayPractice, body: const SizedBox.shrink());
     }
     final drills = factDrills(learner.grade);
     final mine = app.catalog
@@ -495,8 +501,9 @@ class ChildHomePage extends ConsumerWidget {
                     key: ValueKey(learner.id),
                     level: learner.grade,
                     initial: app.speedConfigFor(learner),
-                    onChanged: (config) =>
-                        ref.read(appProvider).rememberSpeedConfig(learner.id, config),
+                    onChanged: (config) => ref
+                        .read(appProvider)
+                        .rememberSpeedConfig(learner.id, config),
                     onStart: (config) => _openSpeed(context, ref, config),
                   ),
                   const SizedBox(height: AppSpace.s16),

@@ -225,7 +225,7 @@ class ChildManageSection extends ConsumerWidget {
             );
             return;
           }
-          context.go('/learner/new');
+          context.push('/learner/new');
         },
       ),
     ];

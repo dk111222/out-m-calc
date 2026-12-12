@@ -41,8 +41,12 @@ GoRouter buildRouter(AppController app) {
       GoRoute(path: '/loading', builder: (_, _) => const LoadingPage()),
       GoRoute(
         path: '/learner/new',
-        builder: (_, state) =>
-            LearnerFormPage(guest: state.uri.queryParameters['guest'] == '1'),
+        pageBuilder: (_, state) => CupertinoPage<void>(
+          key: state.pageKey,
+          child: LearnerFormPage(
+            guest: state.uri.queryParameters['guest'] == '1',
+          ),
+        ),
       ),
       GoRoute(
         path: '/learner/edit/:id',
