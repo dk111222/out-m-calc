@@ -1,8 +1,10 @@
-# MyScript loads recognition classes and resources by name.
--keep class com.myscript.** { *; }
--dontwarn com.myscript.**
-
-# The restore-credential bridge and backup agent are reached from the manifest
-# and a method channel, which R8 does not follow on its own.
--keep class com.ga.math.RestoreCredentials { *; }
--keep class com.ga.math.RestoreBackupAgent { *; }
+# google_mlkit_text_recognition references optional script packages.
+# This app only creates a Latin recognizer, so those classes are absent.
+-dontwarn com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions$Builder
+-dontwarn com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
+-dontwarn com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions$Builder
+-dontwarn com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
+-dontwarn com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions$Builder
+-dontwarn com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
+-dontwarn com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions$Builder
+-dontwarn com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions

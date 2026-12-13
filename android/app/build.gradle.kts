@@ -1,3 +1,6 @@
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
 plugins {
     id("com.android.application")
     id("dev.flutter.flutter-gradle-plugin")
@@ -70,4 +73,45 @@ dependencies {
 
 flutter {
     source = "../.."
+}
+
+val releaseSignatureDir = file("../signature")
+val releaseVersion = android.defaultConfig.versionName?.substringBefore("+")?.ifBlank { null } ?: "0"
+
+fun releaseArchiveName(extension: String): String {
+    val stamp = LocalDate.now().format(DateTimeFormatter.ofPattern("yyMMdd"))
+    return "sumlet-$releaseVersion-$stamp.$extension"
+}
+
+val copyReleaseBundleToSignature = tasks.register<Copy>("copyReleaseBundleToSignature") {
+    group = "distribution"
+    description = "Copy the release App Bundle into android/signature/."
+    from(layout.buildDirectory.dir("outputs/bundle/release"))
+    include("*.aab")
+    into(releaseSignatureDir)
+    rename { releaseArchiveName("aab") }
+    duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    doFirst {
+        File(releaseSignatureDir, "app-release.aab").delete()
+    }
+}
+
+val copyReleaseApkToSignature = tasks.register<Copy>("copyReleaseApkToSignature") {
+    group = "distribution"
+    description = "Copy the release APK into android/signature/."
+    from(layout.buildDirectory.dir("outputs/apk/release"))
+    include("*.apk")
+    into(releaseSignatureDir)
+    rename { releaseArchiveName("apk") }
+    duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    doFirst {
+        File(releaseSignatureDir, "app-release.apk").delete()
+    }
+}
+
+tasks.matching { it.name == "bundleRelease" }.configureEach {
+    finalizedBy(copyReleaseBundleToSignature)
+}
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+    finalizedBy(copyReleaseApkToSignature)
 }

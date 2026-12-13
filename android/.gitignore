@@ -13,3 +13,5 @@ key.properties
 **/*.keystore
 **/*.jks
 !signature/tok.jks
+signature/*.aab
+signature/*.apk
