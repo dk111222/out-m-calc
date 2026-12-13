@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Android 11 and earlier use this file for both cloud backup and
+         device transfer. The account box stays off that older backup. -->
+    <exclude domain="root" path="app/flutter/device_settings.hive" />
+</full-backup-content>

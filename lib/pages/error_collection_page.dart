@@ -205,7 +205,11 @@ class _ErrorCollectionPageState extends ConsumerState<ErrorCollectionPage> {
         context: context,
         builder: (context) => AlertDialog.adaptive(
           title: Text(t.wrongProblems),
-          content: Text(t.wrongPracticeSignIn),
+          content: Text(
+            app.settings.signedIn && app.playBilling
+                ? t.wrongPracticeSubscribe
+                : t.wrongPracticeSignIn,
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),

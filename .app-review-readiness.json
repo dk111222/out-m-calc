@@ -1,0 +1,23 @@
+{
+  "build": "1.0.0 (1)",
+  "checked_on": "2026-12-12",
+  "enforce": false,
+  "checks": {
+    "demo_account": "n/a",
+    "live_backend": "n/a",
+    "review_notes": "todo",
+    "screenshots_match_build": "todo",
+    "account_deletion_device_test": "todo",
+    "privacy_labels_match_runtime": "todo",
+    "iap_reachable_by_reviewer": "todo"
+  },
+  "notes": {
+    "demo_account": "No Sumlet account is issued. A reviewer continues as a local guest. Wrong-problem practice uses the reviewer's own Google account.",
+    "live_backend": "Sumlet has no server. Practice stays on the device. Google sign-in, MyScript license activation, and the photo-check route use those providers.",
+    "review_notes": "Paste play/console.json review_notes into Play Console app access. Not submitted from this repository.",
+    "screenshots_match_build": "Store screenshots are not in this repository.",
+    "account_deletion_device_test": "https://sumlet.tv95271.top/delete-account.html returned 200 on 2026-12-12 and explains that deletion clears this device only. The in-app path has not been confirmed on a device in this check.",
+    "privacy_labels_match_runtime": "Copy play/console.json data_safety, target_audience, content_rating, and camera into Play Console. The form is not submitted from this repository, so it is not marked pass.",
+    "iap_reachable_by_reviewer": "Android path is Me, then Subscribe. Products sumlet_plus_annual and sumlet_plus_monthly must be active in Play Console, and the reviewer must be a license tester. Not purchased from this repository."
+  }
+}

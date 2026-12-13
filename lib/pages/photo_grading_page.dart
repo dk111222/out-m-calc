@@ -91,6 +91,8 @@ class _PhotoGradingPageState extends ConsumerState<PhotoGradingPage> {
     final photo = _photo;
     final size = _photoSize;
     if (photo == null || size == null || _busy) return;
+    final agreed = await _agreeToSend();
+    if (!agreed || !mounted) return;
     setState(() => _busy = true);
     final watch = Stopwatch()..start();
     try {
@@ -125,6 +127,46 @@ class _PhotoGradingPageState extends ConsumerState<PhotoGradingPage> {
       setState(() => _busy = false);
       await _tell(context, Copy.of(context).photoNeedsNetwork);
     }
+  }
+
+  Future<bool> _agreeToSend() async {
+    final t = Copy.of(context);
+    final cupertino =
+        Theme.of(context).platform == TargetPlatform.iOS ||
+        Theme.of(context).platform == TargetPlatform.macOS;
+    final yes = await showAdaptiveDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog.adaptive(
+        title: Text(t.photoCheckConsentTitle),
+        content: Text(
+          t.photoCheckConsentBody,
+          style: const TextStyle(height: 1.45),
+        ),
+        actions: [
+          if (cupertino) ...[
+            CupertinoDialogAction(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(t.cancel),
+            ),
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(t.sendToGoogle),
+            ),
+          ] else ...[
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(t.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(t.sendToGoogle),
+            ),
+          ],
+        ],
+      ),
+    );
+    return yes ?? false;
   }
 
   Future<void> _save() async {

@@ -321,7 +321,6 @@ void main() {
       ),
       isNull,
     );
-    expect(await app.subscribe(), isNull);
     await app.createLearner(name: 'Ava', grade: '1');
     await app.createLearner(name: 'Ben', grade: '2');
     final ava = app.learners.firstWhere(

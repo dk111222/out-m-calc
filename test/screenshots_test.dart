@@ -121,7 +121,6 @@ void main() {
       ),
       isNull,
     );
-    expect(await app.subscribe(), isNull);
     await _go(tester, '/review');
     await _shoot(tester, 'P15');
     await _go(tester, '/export/worksheet?trickId=g1-make-10');

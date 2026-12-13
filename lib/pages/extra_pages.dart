@@ -127,18 +127,16 @@ class ErrorTrainingGate extends ConsumerWidget {
     if (app.childMode) {
       return Text(t.wrongPracticeParent);
     }
-    if (app.settings.signedIn && !app.settings.subscriptionActive) {
+    if (app.settings.signedIn && app.playBilling) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            t.signedInAs(parentAccountName(app.settings, t)),
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: AppSpace.s8),
-          Text(t.wrongPracticeSubscription),
+          Text(t.wrongPracticeSubscribe),
           const SizedBox(height: AppSpace.s16),
-          AppButton(label: t.subscribe, onPressed: () => app.subscribe()),
+          AppButton(
+            label: t.subscribe,
+            onPressed: () => context.push('/subscribe'),
+          ),
         ],
       );
     }
@@ -436,18 +434,10 @@ class SettingsPage extends ConsumerWidget {
                   ? t.signedInAs(parentAccountName(settings, t))
                   : t.notSignedIn,
             ),
-            Text(
-              settings.subscriptionActive
-                  ? t.subscriptionOn
-                  : t.subscriptionRequired,
-            ),
             const SizedBox(height: AppSpace.s12),
             if (!settings.signedIn)
               const ParentSignInButton()
-            else ...[
-              if (!settings.subscriptionActive)
-                AppButton(label: t.subscribe, onPressed: () => app.subscribe()),
-              const SizedBox(height: AppSpace.s8),
+            else
               AppButton(
                 label: t.signOut,
                 secondary: true,
@@ -457,7 +447,6 @@ class SettingsPage extends ConsumerWidget {
                   await app.signOut();
                 },
               ),
-            ],
             const SizedBox(height: AppSpace.s16),
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -474,6 +463,16 @@ class SettingsPage extends ConsumerWidget {
               title: Text(t.privacyPolicy),
               onTap: () => context.push('/settings/privacy'),
             ),
+            if (app.playBilling) ...[
+              const SizedBox(height: AppSpace.s16),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  settings.subscriptionActive ? t.subscriptionOn : t.subscribe,
+                ),
+                onTap: () => context.push('/subscribe'),
+              ),
+            ],
             const SizedBox(height: AppSpace.s16),
             Text(
               t.includedOnDevice,

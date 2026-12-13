@@ -29,6 +29,8 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>
@@ -53,9 +55,9 @@
 		</dict>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Sumlet uses the camera for a math page or a profile photo. The photo stays on this device.</string>
+	<string>Sumlet uses the camera for a profile photo or a math page. A profile photo stays on this device. Photo check sends the page to Google only after a parent agrees.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Sumlet uses a photo for a math page or a profile picture. The photo stays on this device.</string>
+	<string>Sumlet uses a photo for a profile picture or a math page. A profile photo stays on this device. Photo check sends the page to Google only after a parent agrees.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

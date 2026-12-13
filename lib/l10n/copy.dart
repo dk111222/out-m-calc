@@ -325,8 +325,8 @@ class Copy {
   );
   String get deleteAccount => pick('删除账号', 'Delete account');
   String get deleteAccountBody => pick(
-    '这会删除本机上的家长账号、孩子、练习和家长密码。Google 或 Apple 账号本身还在，只是 Sumlet 不再保存它。',
-    'This deletes the parent account, children, practice, and the parent code on this device. The Google or Apple account itself stays; Sumlet no longer keeps it.',
+    '这会删除本机上的家长账号、孩子、练习和家长密码。Google 或 Apple 账号本身还在，只是 Sumlet 不再保存它。Google Play 订阅要在 Play 里另行取消。',
+    'This deletes the parent account, children, practice, and the parent code on this device. The Google or Apple account itself stays; Sumlet no longer keeps it. A Google Play subscription stays until it is canceled in Play.',
   );
   String get deleteAccountCode =>
       pick('输入家长密码以删除账号。', 'Enter the parent code to delete the account.');
@@ -361,7 +361,6 @@ class Copy {
   String get accountDetail => pick('账号详情', 'Account');
   String get accountWord => pick('账号', 'Account');
   String accountNameWrap(String name) => pick('($name)', ' ($name)');
-  String get vipLabel => pick('VIP', 'VIP');
   String get aboutUs => pick('关于我们', 'About');
   String get editAvatar => pick('编辑头像', 'Edit photo');
   String get cropAvatar => pick('裁剪头像', 'Crop photo');
@@ -498,21 +497,87 @@ class Copy {
   String get yourAnswerTitle => pick('你的答案', 'Your Answer');
   String get correctAnswerTitle => pick('正确答案', 'Correct Answer');
   String get markMasteredAction => pick('已掌握', 'Learned');
-  String get subscribe => pick('订阅', 'Subscribe');
   String get wrongPracticeParent => pick(
-    '错题练习需要家长登录并订阅。请家长在设置里打开。',
-    'Wrong-problem practice needs a parent sign-in and a subscription. Ask a parent to turn it on in Settings.',
+    '错题练习需要家长先登录。',
+    'Wrong-problem practice needs a parent to sign in first.',
   );
-  String get wrongPracticeSubscription => pick(
-    '错题练习需要订阅。学技巧和速算不需要。订阅只记在这台设备上。',
-    'Wrong-problem practice is a subscription. Lessons and speed drills stay available without it. The subscription is recorded on this device.',
+  String get wrongPracticeSubscribe => pick(
+    '错题练习需要 Google Play 订阅。日常练习仍然免费。',
+    'Wrong-problem practice needs a Google Play subscription. Daily practice stays free.',
   );
-  String get subscriptionOn =>
-      pick('这个账号已订阅。', 'Subscription is on for this account.');
-  String get subscriptionRequired => pick(
-    '孩子练习错题前需要订阅。',
-    'A subscription is required before a child can practice missed problems.',
+  String get subscribe => pick('订阅', 'Subscribe');
+  String get subscriptionTitle => pick('错题练习', 'Wrong-problem practice');
+  String get subscriptionBody => pick(
+    '日常练习免费。Android 上的错题练习需要 Google Play 订阅。付款由 Google Play 完成，Sumlet 不保存银行卡。',
+    'Daily practice is free. Wrong-problem practice on Android needs a Google Play subscription. Google Play takes the payment. Sumlet does not store a card.',
   );
+  String get subscriptionOn => pick('订阅有效', 'Subscription active');
+  String get subscriptionRestore => pick('恢复购买', 'Restore purchases');
+  String get subscriptionManage => pick('在 Google Play 中管理', 'Manage in Google Play');
+  String get subscriptionMissing => pick(
+    'Google Play 还没有这个应用的订阅。',
+    'Google Play does not have a subscription for this app yet.',
+  );
+  String get subscriptionUnavailable => pick(
+    '这台手机现在连不上 Google Play 结算。',
+    'This phone cannot reach Google Play billing right now.',
+  );
+  String get subscriptionCanceled => pick('购买已取消。', 'The purchase was canceled.');
+  String get subscriptionPending => pick(
+    '付款还在处理。完成后错题练习会打开。',
+    'The payment is still processing. Wrong-problem practice opens when it finishes.',
+  );
+  String get subscriptionFailed =>
+      pick('购买没有完成。请再试一次。', 'The purchase did not finish. Try again.');
+  String get subscriptionParent => pick(
+    '请家长输入密码后再订阅。',
+    'A parent enters the code before subscribing.',
+  );
+  String get planAnnual => pick('按年', 'Annual');
+  String get planMonthly => pick('按月', 'Monthly');
+  String subscriptionRenews(String price, String period) => pick(
+    '$price，$period。在 Google Play 取消前会自动续订。',
+    '$price, $period. It renews until you cancel in Google Play.',
+  );
+  String subscriptionTrial(String trial, String price, String period) => pick(
+    '先免费 $trial，之后 $price，$period。在 Google Play 取消前会自动续订。',
+    'Free for $trial, then $price, $period. It renews until you cancel in Google Play.',
+  );
+  String billingPeriodPhrase(String iso) {
+    switch (iso) {
+      case 'P1M':
+        return pick('每月', 'each month');
+      case 'P1Y':
+        return pick('每年', 'each year');
+      case 'P1W':
+      case 'P7D':
+        return pick('每周', 'each week');
+      case 'P2W':
+      case 'P14D':
+        return pick('每两周', 'every two weeks');
+      default:
+        return iso;
+    }
+  }
+
+  String billingLength(String iso) {
+    switch (iso) {
+      case 'P1M':
+        return pick('1 个月', '1 month');
+      case 'P1Y':
+        return pick('1 年', '1 year');
+      case 'P1W':
+      case 'P7D':
+        return pick('7 天', '7 days');
+      case 'P3D':
+        return pick('3 天', '3 days');
+      case 'P14D':
+      case 'P2W':
+        return pick('14 天', '14 days');
+      default:
+        return iso;
+    }
+  }
   String get setPin => pick('设置一个四位密码。', 'Set a four-digit code.');
   String get enterCurrentPin =>
       pick('输入现在的家长密码。', 'Enter the current parent code.');
@@ -539,6 +604,13 @@ class Copy {
       pick('这台设备上已有账号。', 'This device already has an account.');
   String get photoGradeTitle => pick('拍照批改', 'Photo grade');
   String get gradeThisPage => pick('批改这一页', 'Grade this page');
+  String get photoCheckConsentTitle =>
+      pick('发给 Google 批改', 'Send this page to Google');
+  String get photoCheckConsentBody => pick(
+    '批改会把这一页作业照片发给 Google Gemini，用来读出题目和答案。照片可能包含孩子写的字。Sumlet 不把照片存到自己的服务器。',
+    'Grading sends this homework photo to Google Gemini so the problems and answers can be read. The photo can include a child\'s writing. Sumlet does not keep the photo on a Sumlet server.',
+  );
+  String get sendToGoogle => pick('发送', 'Send');
   String get saveAndCollect => pick('保存并收录错题', 'Save & Collect Errors');
   String get gradingPage => pick('正在批改这一页…', 'Grading this page…');
   String get dragCorners => pick(

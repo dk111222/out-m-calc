@@ -53,6 +53,9 @@ dependencies:
   image: ^4.5.4
   sign_in_with_apple: ^8.2.0
   webview_flutter: ^4.14.1
+  in_app_purchase: ^3.3.2
+  url_launcher: ^6.3.3
+  in_app_purchase_android: ^0.5.5
 
 dev_dependencies:
   flutter_test:

@@ -86,7 +86,6 @@ GoRouter buildRouter(AppController app) {
       GoRoute(path: '/speed/done', builder: (_, _) => const SpeedDonePage()),
       GoRoute(path: '/review', builder: (_, _) => const ErrorCollectionPage()),
       GoRoute(path: '/scan', builder: (_, _) => const ScanPage()),
-      GoRoute(path: '/subscribe', builder: (_, _) => const SubscriptionPage()),
       GoRoute(
         path: '/photo-grade/:learnerId',
         builder: (_, state) => PhotoGradingPage(
@@ -100,6 +99,7 @@ GoRouter buildRouter(AppController app) {
         ),
       ),
       GoRoute(path: '/sign-in', builder: (_, _) => const SignInPage()),
+      GoRoute(path: '/subscribe', builder: (_, _) => const SubscriptionPage()),
       GoRoute(path: '/account', builder: (_, _) => const AccountSettingsPage()),
       GoRoute(path: '/about', builder: (_, _) => const AboutPage()),
       GoRoute(path: '/family', builder: (_, _) => const FamilyReportPage()),

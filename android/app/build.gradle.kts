@@ -45,6 +45,8 @@ android {
         }
         release {
             signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = true
+            isShrinkResources = true
         }
     }
 
@@ -62,6 +64,8 @@ android {
 
 dependencies {
     implementation("com.myscript:iink:4.5.1")
+    implementation("androidx.credentials:credentials:1.6.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
 }
 
 flutter {

@@ -1084,9 +1084,16 @@ String? newPasswordError(String password, String again) {
   return null;
 }
 
-/// Wrong-problem practice stays closed until a parent is signed in and subscribed.
-bool errorTrainingAllowed({required bool signedIn, required bool subscribed}) {
-  return signedIn && subscribed;
+/// Wrong-problem practice needs a signed-in parent. On Android it also needs
+/// the Google Play subscription. Other platforms do not sell it here.
+bool errorTrainingAllowed({
+  required bool signedIn,
+  required bool subscribed,
+  required bool playBilling,
+}) {
+  if (!signedIn) return false;
+  if (!playBilling) return true;
+  return subscribed;
 }
 
 String newSalt([Random? random]) {

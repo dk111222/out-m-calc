@@ -3,7 +3,11 @@ package com.ga.math;
 import android.content.Context;
 import android.os.Build;
 import android.os.Bundle;
+
 import androidx.annotation.NonNull;
+
+import java.util.HashMap;
+
 import io.flutter.embedding.android.FlutterActivity;
 import io.flutter.embedding.engine.FlutterEngine;
 import io.flutter.plugin.common.MethodCall;
@@ -31,6 +35,8 @@ public class MainActivity extends FlutterActivity {
                 .setMethodCallHandler(this::onStorageCall);
         new MethodChannel(flutterEngine.getDartExecutor().getBinaryMessenger(), "app.stepmath/google")
                 .setMethodCallHandler(this::onGoogleCall);
+        new MethodChannel(flutterEngine.getDartExecutor().getBinaryMessenger(), "app.stepmath/restore")
+                .setMethodCallHandler(this::onRestoreCall);
         HandwritingBridge.attach(flutterEngine.getDartExecutor().getBinaryMessenger(), this);
     }
 
@@ -65,6 +71,37 @@ public class MainActivity extends FlutterActivity {
 
     private static String directoryPath(java.io.File directory) {
         return directory == null ? null : directory.getAbsolutePath();
+    }
+
+    private void onRestoreCall(@NonNull MethodCall call, @NonNull MethodChannel.Result result) {
+        switch (call.method) {
+            case "create":
+                final String subject = call.argument("subject");
+                RestoreCredentials.create(
+                        this,
+                        subject == null ? "" : subject,
+                        call.argument("name"),
+                        call.argument("email"),
+                        () -> result.success(null)
+                );
+                return;
+            case "read":
+                RestoreCredentials.read(this, found -> {
+                    if (found == null) {
+                        result.success(null);
+                        return;
+                    }
+                    final HashMap<String, String> value = new HashMap<>();
+                    value.put("subject", found);
+                    result.success(value);
+                });
+                return;
+            case "clear":
+                RestoreCredentials.clear(this, () -> result.success(null));
+                return;
+            default:
+                result.notImplemented();
+        }
     }
 
     private void onGoogleCall(@NonNull MethodCall call, @NonNull MethodChannel.Result result) {

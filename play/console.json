@@ -1,0 +1,129 @@
+{
+  "package_name": "com.ga.math",
+  "app_name": "Sumlet",
+  "version": "1.0.0+1",
+  "privacy_policy_url": "https://sumlet.tv95271.top/privacy.html",
+  "account_deletion_url": "https://sumlet.tv95271.top/delete-account.html",
+  "developer_verification": {
+    "status": "enter_in_play_console",
+    "register_this_package": "com.ga.math",
+    "where": "Play Console, developer verification, register every distributed application id",
+    "note": "The id is applicationId in android/app/build.gradle.kts. This repository cannot complete the Console registration."
+  },
+  "target_audience": {
+    "ages": ["5_and_under", "6_to_8", "9_to_12"],
+    "who_holds_the_account": "A parent or teacher. The child does not get a Google account inside Sumlet.",
+    "ads": "none",
+    "designed_for_families": "Do not opt in while Google sign-in and the photo-check route that sends a homework picture to Gemini remain in the app.",
+    "appeal": "Kindergarten through grade 5 practice, used by a parent or teacher with a child."
+  },
+  "content_rating": {
+    "violence": "none",
+    "sexuality": "none",
+    "language": "none",
+    "controlled_substance": "none",
+    "gambling": "none",
+    "users_interact": "no",
+    "shares_user_location": "no",
+    "shares_personal_info_publicly": "no",
+    "digital_purchases": "Yes. Android sells sumlet_plus_annual and sumlet_plus_monthly through Google Play Billing. They unlock wrong-problem practice. Daily practice stays free.",
+    "unrestricted_internet": "yes",
+    "user_generated_content_shared_between_users": "no"
+  },
+  "camera": {
+    "permission": "android.permission.CAMERA",
+    "core_use": "A parent takes a profile photo or a photo of a math page.",
+    "what_stays_on_device": "The profile photo, and a scan that reads Latin text on the device.",
+    "what_can_leave": "On the photo-check screen, after the parent agrees, that homework JPEG is sent to Google Gemini. If the parent does not agree, it is not sent. The home Check work button in this version does not open the camera.",
+    "not_used_for": "No background camera, no surveillance, no gallery-wide access beyond the system photo picker."
+  },
+  "closed_testing": {
+    "status": "not_started_in_this_repository",
+    "rule": "A personal Play account created after 13 November 2023 must keep at least 12 testers opted in for 14 consecutive days before production.",
+    "organization_account": "This requirement does not apply to an organization account.",
+    "this_repo_cannot": "Enroll testers or advance the Console clock."
+  },
+  "data_safety": {
+    "collects_or_shares": true,
+    "encrypted_in_transit": true,
+    "deletion_mechanism": "In the app: Me, Account, Delete account. On the web: the account deletion URL. Both clear this device only. Sumlet has no server copy. The Google or Apple account itself remains.",
+    "advertising_id": false,
+    "not_collected": [
+      "location",
+      "contacts",
+      "sms",
+      "call_log",
+      "financial_info",
+      "health",
+      "audio_recordings",
+      "files_and_docs_beyond_the_chosen_photo"
+    ],
+    "types": [
+      {
+        "type": "Name",
+        "collected": true,
+        "shared": true,
+        "shared_with": "Google, when the parent signs in with Google",
+        "processed_ephemerally": false,
+        "required": false,
+        "purposes": ["App functionality"]
+      },
+      {
+        "type": "Email address",
+        "collected": true,
+        "shared": true,
+        "shared_with": "Google, when the parent signs in with Google and an email is returned",
+        "processed_ephemerally": false,
+        "required": false,
+        "purposes": ["Account management"]
+      },
+      {
+        "type": "User IDs",
+        "collected": true,
+        "shared": true,
+        "shared_with": "Google, for the Google account id returned by sign-in",
+        "processed_ephemerally": false,
+        "required": false,
+        "purposes": ["Account management"]
+      },
+      {
+        "type": "Photos",
+        "collected": true,
+        "shared": true,
+        "shared_with": "Google Gemini, only after the parent agrees on the photo-check screen",
+        "processed_ephemerally": false,
+        "required": false,
+        "purposes": ["App functionality"]
+      },
+      {
+        "type": "Other user-generated content",
+        "collected": true,
+        "shared": false,
+        "shared_with": null,
+        "processed_ephemerally": false,
+        "required": false,
+        "purposes": ["App functionality"],
+        "note": "Answers, mistakes, and reports stay on the device."
+      }
+    ],
+    "handwriting_activation": "The first time handwriting opens, the on-device recognizer contacts MyScript to activate its license. Strokes are not uploaded to a Sumlet server. Do not add a device-id type unless a capture shows one."
+  },
+  "subscriptions": {
+    "billing": "Google Play Billing through the Flutter in_app_purchase plugin. The plugin uses billing client 9.1.0.",
+    "products": [
+      {
+        "id": "sumlet_plus_annual",
+        "create_in": "Play Console, Monetize, Products, Subscriptions, one base plan billed each year"
+      },
+      {
+        "id": "sumlet_plus_monthly",
+        "create_in": "Play Console, Monetize, Products, Subscriptions, one base plan billed each month"
+      }
+    ],
+    "unlocks": "Wrong-problem practice on Android after a parent is signed in.",
+    "stays_free": "Daily practice, lessons, speed drills, and printing.",
+    "price": "The app shows the price Play returns. Do not type a price into the app.",
+    "trial": "Optional. A free-trial offer on the base plan is used when Play returns a free first phase."
+  },
+  "review_notes": "Open Sumlet and continue as a local guest for lessons, speed drills, and handwriting. A parent signs in with Google from Me. Wrong-problem practice on Android also needs the Google Play subscription. Open Me, Subscribe. The products are sumlet_plus_annual and sumlet_plus_monthly. Add the review account as a license tester. Delete account is Me, then Account, then Delete account, then the four-digit parent code. That does not cancel the Play subscription. Check work on the home screen says it is not available and does not open the camera. Photo check asks before a homework photo is sent to Google."
+}

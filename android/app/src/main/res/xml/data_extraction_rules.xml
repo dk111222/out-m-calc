@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <!-- Cloud backup must not take the account or the parent-code hash.
+         Both live in this one Hive box. Practice boxes stay eligible. -->
+    <cloud-backup>
+        <exclude domain="root" path="app/flutter/device_settings.hive" />
+    </cloud-backup>
+    <!-- A phone-to-phone move can still carry practice. The restore key
+         is stored outside backup and is not part of this set. -->
+    <device-transfer>
+        <include domain="file" path="." />
+        <include domain="database" path="." />
+        <include domain="sharedpref" path="." />
+        <include domain="root" path="app/flutter" />
+    </device-transfer>
+</data-extraction-rules>

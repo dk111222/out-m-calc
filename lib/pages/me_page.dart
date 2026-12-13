@@ -65,23 +65,12 @@ class _AvatarHeaderState extends ConsumerState<AvatarHeader> {
           onPressed: guest || _busy ? null : () => _edit(settings),
         ),
         const SizedBox(height: AppSpace.s12),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Flexible(
-              child: Text(
-                name,
-                style: Theme.of(context).textTheme.titleMedium,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-              ),
-            ),
-            if (settings.subscriptionActive) ...[
-              const SizedBox(width: 6),
-              const _VipMark(),
-            ],
-          ],
+        Text(
+          name,
+          style: Theme.of(context).textTheme.titleMedium,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
         ),
       ],
     );
@@ -376,13 +365,16 @@ class SettingList extends ConsumerWidget {
         icon: Icons.person_outline,
         label: signedIn ? null : t.notSignedInTitle,
         title: signedIn
-            ? _AccountTitle(
-                name: _accountName(settings, t),
-                vip: settings.subscriptionActive,
-              )
+            ? _AccountTitle(name: _accountName(settings, t))
             : null,
         onTap: () => context.go(signedIn ? '/account' : '/sign-in'),
       ),
+      if (app.playBilling)
+        _SettingRow(
+          icon: Icons.card_membership_outlined,
+          label: settings.subscriptionActive ? t.subscriptionOn : t.subscribe,
+          onTap: () => context.push('/subscribe'),
+        ),
       _SettingRow(
         icon: Icons.delete_outline,
         label: t.clearData,
@@ -437,38 +429,10 @@ class SettingList extends ConsumerWidget {
   }
 }
 
-class _VipMark extends StatelessWidget {
-  const _VipMark();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.butter,
-        borderRadius: BorderRadius.circular(AppSpace.rPill),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-        child: Text(
-          Copy.of(context).vipLabel,
-          style: TextStyle(
-            fontSize: 10,
-            height: 1.1,
-            fontWeight: FontWeight.w700,
-            color: colors.text,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _AccountTitle extends StatelessWidget {
-  const _AccountTitle({required this.name, required this.vip});
+  const _AccountTitle({required this.name});
 
   final String name;
-  final bool vip;
 
   @override
   Widget build(BuildContext context) {
@@ -498,7 +462,6 @@ class _AccountTitle extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
           ),
         ),
-        if (vip) ...[const SizedBox(width: 6), const _VipMark()],
       ],
     );
   }

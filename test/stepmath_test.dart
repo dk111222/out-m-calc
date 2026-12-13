@@ -37,12 +37,13 @@ import 'package:stepmath/app/gemini_grading_service.dart';
 import 'package:stepmath/domain/error_question.dart';
 import 'package:stepmath/export/pdfs.dart';
 import 'package:stepmath/domain/mistake_review.dart';
+import 'package:stepmath/app/play_plans.dart';
 import 'package:stepmath/domain/training_record.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('wrong-problem practice needs a signed-in subscription', () {
+  test('wrong-problem practice needs a signed-in parent', () {
     expect(accountEmailError('parent@example.com'), isNull);
     expect(accountEmailError('parent'), 'Enter an email address.');
     expect(newPasswordError('short', 'short'), 'Use at least 8 characters.');
@@ -51,9 +52,78 @@ void main() {
       'Those passwords do not match.',
     );
     expect(newPasswordError('password1', 'password1'), isNull);
-    expect(errorTrainingAllowed(signedIn: true, subscribed: true), isTrue);
-    expect(errorTrainingAllowed(signedIn: true, subscribed: false), isFalse);
-    expect(errorTrainingAllowed(signedIn: false, subscribed: true), isFalse);
+    expect(
+      errorTrainingAllowed(
+        signedIn: true,
+        subscribed: false,
+        playBilling: false,
+      ),
+      isTrue,
+    );
+    expect(
+      errorTrainingAllowed(
+        signedIn: false,
+        subscribed: true,
+        playBilling: true,
+      ),
+      isFalse,
+    );
+    expect(
+      errorTrainingAllowed(
+        signedIn: true,
+        subscribed: false,
+        playBilling: true,
+      ),
+      isFalse,
+    );
+    expect(
+      errorTrainingAllowed(
+        signedIn: true,
+        subscribed: true,
+        playBilling: true,
+      ),
+      isTrue,
+    );
+  });
+
+  test('a free Play offer is chosen ahead of the base plan', () {
+    final chosen = choosePlayOffer(const [
+      PlayOfferSlice(
+        token: 'base',
+        offerId: null,
+        firstMicros: 59990000,
+        recurringPrice: r'$59.99',
+        recurringPeriod: 'P1Y',
+        firstPeriod: 'P1Y',
+        phaseCount: 1,
+      ),
+      PlayOfferSlice(
+        token: 'trial',
+        offerId: 'trial',
+        firstMicros: 0,
+        recurringPrice: r'$59.99',
+        recurringPeriod: 'P1Y',
+        firstPeriod: 'P7D',
+        phaseCount: 2,
+      ),
+    ]);
+    expect(chosen?.token, 'trial');
+    expect(chosen?.price, r'$59.99');
+    expect(chosen?.trialPeriod, 'P7D');
+    expect(
+      choosePlayOffer(const [
+        PlayOfferSlice(
+          token: 'month',
+          offerId: null,
+          firstMicros: 7990000,
+          recurringPrice: r'$7.99',
+          recurringPeriod: 'P1M',
+          firstPeriod: 'P1M',
+          phaseCount: 1,
+        ),
+      ])?.trialPeriod,
+      isNull,
+    );
   });
 
   test('fixed tricks match the worked examples', () {

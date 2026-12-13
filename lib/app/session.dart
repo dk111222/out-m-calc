@@ -13,6 +13,8 @@ import '../domain/store.dart';
 import '../domain/training_record.dart';
 import '../l10n/copy.dart';
 import '../l10n/trick_zh.dart';
+import 'play_billing.dart';
+import 'restore_credentials.dart';
 import 'voice.dart';
 
 class AppClock {
@@ -53,6 +55,8 @@ class AppController extends ChangeNotifier {
   String? banner;
   List<TrainingDay> trainingDays = const [];
   bool trainingReady = false;
+  PlayBilling? playBillingClient;
+  Future<void>? _playBillingOpen;
 
   Learner? learnerById(String? id) {
     if (id == null) return null;
@@ -92,10 +96,40 @@ class AppController extends ChangeNotifier {
     return _dailyStars;
   }
 
+  bool get playBilling => playBillingSupported;
+
   bool get errorTrainingOpen => errorTrainingAllowed(
     signedIn: settings.signedIn,
     subscribed: settings.subscriptionActive,
+    playBilling: playBilling,
   );
+
+  /// Asks Play which subscription is still active. Runs after the first frame.
+  Future<void> openPlayBilling() {
+    if (!playBilling) return Future<void>.value();
+    return _playBillingOpen ??= _openPlayBilling();
+  }
+
+  Future<void> _openPlayBilling() async {
+    final client = PlayBilling(setPlaySubscription, notifyListeners);
+    playBillingClient = client;
+    try {
+      await client.start();
+    } catch (_) {
+      client.notice = PlayBillingNotice.failed;
+    }
+    notifyListeners();
+  }
+
+  Future<void> setPlaySubscription(bool active) async {
+    if (settings.subscriptionActive == active) return;
+    settings = settings.copyWith(
+      subscriptionActive: active,
+      updatedAt: clock.now().toUtc(),
+    );
+    await store.saveSettings(settings);
+    notifyListeners();
+  }
 
   void _session() {
     store.setSession(childMode: childMode, learnerId: activeLearnerId);
@@ -156,6 +190,7 @@ class AppController extends ChangeNotifier {
         '/account',
         '/about',
         '/family',
+        '/subscribe',
       ];
       return _routeOpen(loc, open) ? null : '/child';
     }
@@ -737,12 +772,14 @@ class AppController extends ChangeNotifier {
 
   Future<void> signOut() async {
     if (!settings.signedIn) return;
+    final google = settings.accountProvider == 'google';
     settings = settings.copyWith(
       signedIn: false,
       updatedAt: clock.now().toUtc(),
     );
     await store.saveSettings(settings);
     notifyListeners();
+    if (google) await clearGoogleRestore();
   }
 
   /// Records a Google or Apple identity on this device. The password fields
@@ -786,6 +823,15 @@ class AppController extends ChangeNotifier {
       return banner;
     }
     notifyListeners();
+    if (provider == 'google') {
+      unawaited(
+        rememberGoogleRestore(
+          subject: subject,
+          name: settings.accountName,
+          email: settings.accountEmail,
+        ),
+      );
+    }
     return null;
   }
 
@@ -803,17 +849,6 @@ class AppController extends ChangeNotifier {
       subject: returning ? existing : newId(),
       name: returning ? settings.accountName : copy.localGuest,
     );
-  }
-
-  Future<String?> subscribe() async {
-    if (!settings.signedIn) return copy.signInFirst;
-    settings = settings.copyWith(
-      subscriptionActive: true,
-      updatedAt: clock.now().toUtc(),
-    );
-    await store.saveSettings(settings);
-    notifyListeners();
-    return null;
   }
 
   /// Replaces a code that was already checked. A mismatched repeat keeps the old code.
@@ -841,6 +876,7 @@ class AppController extends ChangeNotifier {
     if (childMode) return false;
     final ok = await submitPin(pin, again: again);
     if (!ok) return false;
+    await clearGoogleRestore();
     await store.wipe();
     settings = await store.readSettings();
     learners = [];

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Privacy policy — Sumlet</title>
-  <meta name="description" content="Sumlet keeps practice on the device. Google or Apple sign-in identifies the parent. The first handwriting activation needs a network connection. Photo check, once that screen is opened, sends the homework picture to Google.">
+  <meta name="description" content="Sumlet keeps practice on the device. Google or Apple sign-in identifies the parent. The first handwriting activation needs a network connection. Photo check sends the homework picture to Google only after a parent agrees.">
   <meta name="theme-color" content="#fff6d8">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/official.css">
@@ -34,8 +34,7 @@
       <li>The account identifier and name returned by Google or Apple, and the email if the sign-in includes one. Sumlet does not receive or store the Google or Apple password.</li>
       <li>A guest identity created on the device. It has no password and is not uploaded.</li>
       <li>The four-digit parent code, stored only as a hash and a salt, not as the four digits.</li>
-      <li>Display, language, sound, and speech settings. This version does not send practice counts or usage statistics anywhere.</li>
-      <li>A subscription flag, stored only on the device, that opens wrong-problem practice. This version does not send a bank card number to Sumlet.</li>
+      <li>Display, language, sound, and speech settings, and whether a Google Play subscription is active on this device. This version does not send practice counts or usage statistics anywhere. Google Play takes the payment. Sumlet does not store a card number.</li>
     </ul>
 
     <h2>What leaves the device</h2>
@@ -44,7 +43,7 @@
     <h3>Handwriting</h3>
     <p>Handwriting uses an on-device math recognizer. The first time it opens, that recognizer activates its license, and that step needs a network connection. After activation, strokes are read on the device. The app keeps an integer, a negative, a decimal, or one fraction. Strokes and practice records are not uploaded to a Sumlet server.</p>
     <h3>Photo check</h3>
-    <p>In this version, Check work on the home screen does not open the camera and does not send a picture. The photo-check screen kept in the app, once opened, sends that homework JPEG to Google's Gemini API at generativelanguage.googleapis.com, model gemini-2.5-flash, so the page can be read. The picture can contain a child's written problems and answers, and any text already on the paper. Google handles that picture under Google's own rules. That step needs a network connection. Sumlet does not use the picture for ads and does not keep it on a Sumlet server.</p>
+    <p>In this version, Check work on the home screen does not open the camera and does not send a picture. On the photo-check screen, the parent is asked first. If the parent agrees, that homework JPEG is sent to Google's Gemini API at generativelanguage.googleapis.com, model gemini-2.5-flash, so the page can be read. The picture can contain a child's written problems and answers, and any text already on the paper. Google handles that picture under Google's own rules. That step needs a network connection. Sumlet does not use the picture for ads and does not keep it on a Sumlet server. If the parent does not agree, the photo is not sent.</p>
     <p>A separate scan path in the app reads Latin text on the device. That path does not upload the picture to a Sumlet server. The camera is also used for a profile photo. Choosing a profile photo uses the system photo picker. The photo stays on the device unless a parent then opens the photo-check screen described above.</p>
 
     <h2>What Sumlet does not collect</h2>
@@ -60,18 +59,19 @@
       <li>Google or Apple sign-in identifies the parent on this device so wrong-problem practice can open.</li>
       <li>The child's name, answers, and mistakes stay on the device so practice and reports can continue there.</li>
       <li>Handwriting activation lets the on-device recognizer read a written answer.</li>
-      <li>A homework photo is sent to Google only when the photo-check screen is opened, to read that page.</li>
+      <li>A homework photo is sent to Google only after a parent agrees on the photo-check screen, to read that page.</li>
       <li>The parent-code hash checks that a parent is doing a parent action, such as deletion.</li>
     </ul>
 
     <h2>Children</h2>
-    <p>The app is for elementary practice. A child does not create a Google or Apple account in Sumlet. The parent or teacher signs in, starts photo check if that screen is used, and deletes data. Opening the photo-check screen sends a child's homework to Google, so a parent should start it and should read this page first. The app shows no ads to children and does not sell children's personal information.</p>
+    <p>The app is for elementary practice. A child does not create a Google or Apple account in Sumlet. The parent or teacher signs in, starts photo check if that screen is used, and deletes data. The photo is sent to Google only after the parent agrees on that screen. The app shows no ads to children and does not sell children's personal information.</p>
 
     <h2>Ads</h2>
     <p>The app shows no ads and does not give practice records to advertisers.</p>
 
     <h2>How long it is kept, and how to delete it</h2>
-    <p>Data stays on the device until a parent deletes it. Delete account in Settings removes the local parent account, children, practice, and parent code, and disconnects Google sign-in on this device. The Google or Apple account itself remains. Sumlet does not delete that account. After deletion, Sumlet on this device starts over. Uninstalling the app follows the phone's own backup rules for local storage.</p>
+    <p>Data stays on the device until a parent deletes it. Delete account in the app removes the local parent account, children, practice, and parent code, and disconnects Google sign-in on this device. The Google or Apple account itself remains. Sumlet does not delete that account, and it has no server copy to delete. After deletion, Sumlet on this device starts over. Uninstalling the app follows the phone's own backup rules for local storage.</p>
+    <p>The steps are on <a href="delete-account.html">Delete your account</a>. Open Me, open Account, tap Delete account, confirm, and enter the four-digit parent code. Clear data does not delete the account.</p>
     <p>Daily practice, lessons, and speed drills work without a sign-in. Leaving Check work on the home screen means this version does not send a homework picture.</p>
 
     <h2>This website</h2>
@@ -81,7 +81,7 @@
     <p>When the behavior changes, this page changes, and the date above changes with it.</p>
 
     <h2>Contact</h2>
-    <p>A parent can delete the data on this device in Settings. This page does not publish a separate email address. To ask about this page, use the developer contact on the App Store or Google Play listing.</p>
+    <p>A parent deletes the data on this device from Me, then Account, then Delete account. The steps are on <a href="delete-account.html">Delete your account</a>. This page does not publish a separate email address. To ask about this page, use the developer contact on the App Store or Google Play listing.</p>
   </main>
 </body>
 </html>

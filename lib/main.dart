@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:go_router/go_router.dart';
 
+import 'app/play_restore_hook.dart';
 import 'app/providers.dart';
 import 'app/router.dart';
 import 'app/session.dart';
@@ -129,6 +130,7 @@ class SumletApp extends ConsumerWidget {
                 fit: StackFit.expand,
                 children: [
                   RepaintBoundary(child: child ?? const SizedBox.shrink()),
+                  const PlayRestoreHook(),
                   AddChildGuideOverlay(
                     router: router,
                     onOpen: () => router.go(addChildGuideLocation()),
