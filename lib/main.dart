@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:go_router/go_router.dart';
 
 import 'app/play_restore_hook.dart';
@@ -100,45 +99,39 @@ class SumletApp extends ConsumerWidget {
       'dark' => ThemeMode.dark,
       _ => ThemeMode.system,
     };
-    return ScreenUtilInit(
-      designSize: const Size(390, 844),
-      minTextAdapt: false,
+    return MaterialApp.router(
+      title: 'Sumlet',
+      debugShowCheckedModeBanner: false,
+      localeResolutionCallback: resolveInterfaceLocale,
+      supportedLocales: const [Locale('zh'), Locale('en')],
+      localizationsDelegates: const [
+        CopyDelegate(),
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      theme: buildTheme(Brightness.light),
+      darkTheme: buildTheme(Brightness.dark),
+      themeMode: mode,
+      routerConfig: router,
       builder: (context, child) {
-        return MaterialApp.router(
-          title: 'Sumlet',
-          debugShowCheckedModeBanner: false,
-          localeResolutionCallback: resolveInterfaceLocale,
-          supportedLocales: const [Locale('zh'), Locale('en')],
-          localizationsDelegates: const [
-            CopyDelegate(),
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          theme: buildTheme(Brightness.light),
-          darkTheme: buildTheme(Brightness.dark),
-          themeMode: mode,
-          routerConfig: router,
-          builder: (context, child) {
-            final media = MediaQuery.of(context);
-            final product =
-                (media.textScaler.scale(1) * app.settings.textScaleFactor)
-                    .clamp(0.85, 1.3);
-            return MediaQuery(
-              data: media.copyWith(textScaler: TextScaler.linear(product)),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  RepaintBoundary(child: child ?? const SizedBox.shrink()),
-                  const PlayRestoreHook(),
-                  AddChildGuideOverlay(
-                    router: router,
-                    onOpen: () => router.go(addChildGuideLocation()),
-                  ),
-                ],
+        final media = MediaQuery.of(context);
+        final product =
+            (media.textScaler.scale(1) * app.settings.textScaleFactor)
+                .clamp(0.85, 1.3);
+        return MediaQuery(
+          data: media.copyWith(textScaler: TextScaler.linear(product)),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              RepaintBoundary(child: child ?? const SizedBox.shrink()),
+              const PlayRestoreHook(),
+              AddChildGuideOverlay(
+                router: router,
+                onOpen: () => router.go(addChildGuideLocation()),
               ),
-            );
-          },
+            ],
+          ),
         );
       },
     );

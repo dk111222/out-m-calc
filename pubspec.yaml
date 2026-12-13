@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.0+1
+version: 0.6.0+1
 
 environment:
   sdk: ^3.12.1
@@ -33,12 +33,10 @@ dependencies:
   flutter_localizations:
     sdk: flutter
 
-  cupertino_icons: ^1.0.8
   flutter_riverpod: ^2.6.1
   go_router: ^16.2.0
   hive: ^2.2.3
   hive_flutter: ^1.1.0
-  flutter_screenutil: ^5.9.3
   audioplayers: ^6.5.0
   flutter_tts: ^4.2.3
   pdf: ^3.11.3
@@ -47,12 +45,10 @@ dependencies:
   crypto: ^3.0.6
   path_provider: ^2.1.5
   path_provider_platform_interface: ^2.1.2
-  google_mlkit_text_recognition: ^1.0.3
   google_sign_in: ^6.2.2
   image_picker: ^1.2.4
   image: ^4.5.4
   sign_in_with_apple: ^8.2.0
-  webview_flutter: ^4.14.1
   in_app_purchase: ^3.3.2
   url_launcher: ^6.3.3
   in_app_purchase_android: ^0.5.5
@@ -84,7 +80,10 @@ flutter:
     - assets/tricks/catalog.json
     - assets/drills/digit_drill.json
     - assets/audio/
-    - assets/fonts/
+    # PDF export loads these by path. Do not replace with assets/fonts/.
+    - assets/fonts/SourceSans3-Regular.ttf
+    - assets/fonts/SourceSans3-Semibold.ttf
+    - assets/fonts/NotoSansSC-Regular.ttf
     - assets/avatars/sprout.jpg
     - assets/avatars/petal.jpg
     - assets/avatars/acorn.jpg

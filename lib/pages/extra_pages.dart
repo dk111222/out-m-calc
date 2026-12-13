@@ -1,15 +1,13 @@
 import 'dart:io' show Platform;
 import 'dart:math';
 
-import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:printing/printing.dart';
-import 'package:webview_flutter/webview_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../app/platform_auth.dart';
 import '../app/providers.dart';
@@ -726,6 +724,8 @@ class PrivacyPage extends StatelessWidget {
   }
 }
 
+/// Opens the hosted policy in the system browser. Keeps the WebView SDK out
+/// of the install so release packages stay smaller.
 class _PolicyWebPage extends StatefulWidget {
   const _PolicyWebPage({
     required this.title,
@@ -742,15 +742,17 @@ class _PolicyWebPage extends StatefulWidget {
 }
 
 class _PolicyWebPageState extends State<_PolicyWebPage> {
-  WebViewController? _controller;
-  var _loading = true;
-  var _failed = false;
-  var _closing = false;
-  var _dragX = 0.0;
+  var _opening = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _open());
+  }
 
   void _close() {
-    if (_closing || !mounted) return;
-    _closing = true;
+    if (!mounted) return;
     if (context.canPop()) {
       context.pop();
       return;
@@ -758,120 +760,65 @@ class _PolicyWebPageState extends State<_PolicyWebPage> {
     context.go(widget.fallback);
   }
 
-  @override
-  void initState() {
-    super.initState();
-    if (WebViewPlatform.instance == null) {
-      _loading = false;
-      return;
-    }
-    final controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.disabled)
-      ..setBackgroundColor(const Color(0xFFFFF6D8))
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onPageFinished: (_) {
-            if (!mounted || _failed) return;
-            setState(() => _loading = false);
-          },
-          onWebResourceError: (error) {
-            if (error.isForMainFrame == false || !mounted) return;
-            setState(() {
-              _loading = false;
-              _failed = true;
-            });
-          },
-        ),
-      )
-      ..loadRequest(Uri.parse(widget.url));
-    _controller = controller;
-  }
-
-  void _reload() {
-    final controller = _controller;
-    if (controller == null) return;
+  Future<void> _open() async {
+    if (_opening) return;
     setState(() {
-      _loading = true;
-      _failed = false;
+      _opening = true;
+      _error = null;
     });
-    controller.loadRequest(Uri.parse(widget.url));
+    final uri = Uri.parse(widget.url);
+    try {
+      final opened = await launchUrl(uri, mode: LaunchMode.inAppBrowserView) ||
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!mounted) return;
+      if (opened) {
+        _close();
+        return;
+      }
+      setState(() {
+        _opening = false;
+        _error = Copy.of(context).signInNetwork;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _opening = false;
+        _error = Copy.of(context).signInNetwork;
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final t = Copy.of(context);
-    final controller = _controller;
-    return Stack(
-      children: [
-        PageFrame(
-          title: widget.title,
-          scroll: false,
-          padding: EdgeInsets.zero,
-          leading: IconButton(
-            tooltip: t.back,
-            onPressed: _close,
-            icon: const Icon(Icons.arrow_back),
+    return PageFrame(
+      title: widget.title,
+      leading: IconButton(
+        tooltip: t.back,
+        onPressed: _close,
+        icon: const Icon(Icons.arrow_back),
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            t.pick(
+              '完整条款在浏览器中打开。',
+              'The full document opens in the browser.',
+            ),
           ),
-          body: controller == null
-              ? const SizedBox.expand()
-              : Stack(
-                  children: [
-                    WebViewWidget(
-                      controller: controller,
-                      gestureRecognizers:
-                          <Factory<OneSequenceGestureRecognizer>>{
-                            Factory<VerticalDragGestureRecognizer>(
-                              () => VerticalDragGestureRecognizer(),
-                            ),
-                            Factory<TapGestureRecognizer>(
-                              () => TapGestureRecognizer(),
-                            ),
-                          },
-                    ),
-                    if (_failed)
-                      ColoredBox(
-                        color: AppColors.of(context).bg,
-                        child: Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(AppSpace.s16),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  t.signInNetwork,
-                                  textAlign: TextAlign.center,
-                                ),
-                                const SizedBox(height: AppSpace.s12),
-                                AppButton(
-                                  label: t.tryAgain,
-                                  onPressed: _reload,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      )
-                    else if (_loading)
-                      const Center(child: CircularProgressIndicator()),
-                  ],
-                ),
-        ),
-        Positioned(
-          left: 0,
-          top: 0,
-          bottom: 0,
-          width: 28,
-          child: GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onHorizontalDragStart: (_) => _dragX = 0,
-            onHorizontalDragUpdate: (details) => _dragX += details.delta.dx,
-            onHorizontalDragEnd: (details) {
-              final velocity = details.primaryVelocity ?? 0;
-              if (_dragX > 64 || velocity > 400) _close();
-            },
+          if (_error != null) ...[
+            const SizedBox(height: AppSpace.s12),
+            Text(_error!),
+          ],
+          const SizedBox(height: AppSpace.s16),
+          AppButton(
+            label: t.pick('打开', 'Open'),
+            busy: _opening,
+            onPressed: _opening ? null : _open,
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

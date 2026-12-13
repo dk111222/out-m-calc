@@ -166,7 +166,6 @@ class AppController extends ChangeNotifier {
       '/practice',
       '/speed',
       '/review',
-      '/scan',
       '/photo-grade',
       '/subscribe',
       '/training',

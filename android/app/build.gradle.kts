@@ -25,6 +25,13 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Phone installs are arm64. Dropping x86 and 32-bit ARM removes about
+        // 80MB of MyScript / Flutter native libs from the App Bundle. Math
+        // recognition also needs libMyScriptMLOrt, which MyScript ships only
+        // for 64-bit ABIs.
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     signingConfigs {
@@ -50,6 +57,11 @@ android {
             signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
+            // Keep the .aab downloadable size down; Play / crash tools can use
+            // separate symbol uploads when needed.
+            ndk {
+                debugSymbolLevel = "NONE"
+            }
         }
     }
 
@@ -106,6 +118,18 @@ val copyReleaseApkToSignature = tasks.register<Copy>("copyReleaseApkToSignature"
     duplicatesStrategy = DuplicatesStrategy.INCLUDE
     doFirst {
         File(releaseSignatureDir, "app-release.apk").delete()
+    }
+}
+
+tasks.matching { it.name == "packageReleaseBundle" }.configureEach {
+    doFirst {
+        val bundle = layout.buildDirectory.file(
+            "intermediates/intermediary_bundle/release/packageReleaseBundle/intermediary-bundle.aab",
+        ).get().asFile
+        if (bundle.exists()) {
+            bundle.setWritable(true)
+            bundle.delete()
+        }
     }
 }
 

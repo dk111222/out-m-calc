@@ -28,7 +28,6 @@ import 'package:stepmath/ui/kit.dart';
 import 'package:stepmath/ui/platform_prompt.dart';
 import 'package:stepmath/data/hive_store.dart';
 import 'package:stepmath/domain/catalog.dart';
-import 'package:stepmath/domain/scan.dart';
 import 'package:stepmath/domain/core.dart';
 import 'package:stepmath/domain/engine.dart';
 import 'package:stepmath/domain/learning_report.dart';
@@ -1980,56 +1979,6 @@ void main() {
     await store.close();
     await directory.delete(recursive: true);
   });
-
-  test(
-    'a photographed page counts wrong answers and drills that operation',
-    () {
-      const page = '8 + 7 = 15\n9 + 6 = 14 x\n12 − 5 = 7\n6 × 4 = 22';
-      final facts = parseWorksheet(page);
-      expect(facts, hasLength(4));
-      expect(facts[0].countedWrong, isFalse);
-      expect(facts[1].countedWrong, isTrue);
-      expect(facts[1].computed, '15');
-      expect(facts[3].countedWrong, isTrue);
-      expect(facts[3].operation, 'multiplication');
-      final tally = tallyFacts(facts);
-      expect(tally.counts['addition'], 1);
-      expect(tally.counts['multiplication'], 1);
-      expect(tally.focus, 'addition');
-      final drill = targetedProblems(facts, rng: Random(1));
-      expect(drill, hasLength(5));
-      final graded = gradeSheet([
-        (
-          text: '8 + 7 = 15',
-          pieces: [
-            const SheetPiece('8', 0, 0, 10, 20),
-            const SheetPiece('+', 14, 0, 24, 20),
-            const SheetPiece('7', 28, 0, 38, 20),
-            const SheetPiece('=', 42, 0, 52, 20),
-            const SheetPiece('15', 56, 0, 80, 20),
-          ],
-        ),
-        (
-          text: '6 × 4 = 22',
-          pieces: [
-            const SheetPiece('6', 0, 40, 10, 60),
-            const SheetPiece('×', 14, 40, 28, 60),
-            const SheetPiece('4', 32, 40, 42, 60),
-            const SheetPiece('=', 46, 40, 56, 60),
-            const SheetPiece('22', 60, 40, 84, 60),
-          ],
-        ),
-      ]);
-      expect(graded, hasLength(2));
-      expect(graded[0].correct, isTrue);
-      expect(graded[0].right, 80);
-      expect(graded[1].correct, isFalse);
-      expect(graded[1].fact.computed, '24');
-      expect(graded[1].left, 0);
-      expect(graded[1].bottom, 60);
-      expect(drill.every((problem) => problem.prompt.contains('+')), isTrue);
-    },
-  );
 
   test('the interface language follows the system', () {
     expect(interfaceLanguageCode(const Locale('zh')), 'zh');

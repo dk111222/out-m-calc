@@ -5,7 +5,6 @@ import '../pages/extra_pages.dart';
 import '../pages/me_page.dart';
 import '../pages/sign_in_page.dart';
 import '../pages/error_collection_page.dart';
-import '../pages/scan_page.dart';
 import '../pages/subscription_page.dart';
 import '../pages/photo_grading_page.dart';
 import '../pages/training_record_page.dart';
@@ -85,7 +84,6 @@ GoRouter buildRouter(AppController app) {
       GoRoute(path: '/speed/run', builder: (_, _) => const SpeedRunPage()),
       GoRoute(path: '/speed/done', builder: (_, _) => const SpeedDonePage()),
       GoRoute(path: '/review', builder: (_, _) => const ErrorCollectionPage()),
-      GoRoute(path: '/scan', builder: (_, _) => const ScanPage()),
       GoRoute(
         path: '/photo-grade/:learnerId',
         builder: (_, state) => PhotoGradingPage(
