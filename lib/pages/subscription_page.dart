@@ -155,9 +155,19 @@ class _Plans extends StatelessWidget {
           const Center(child: CircularProgressIndicator())
         else if (!client.available)
           Text(t.subscriptionUnavailable)
-        else if (client.plans.isEmpty)
-          Text(t.subscriptionMissing)
-        else
+        else if (client.plans.isEmpty) ...[
+          Text(t.subscriptionMissing),
+          if (client.missingIds.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.s12),
+            Text(
+              t.pick(
+                'Play 未找到：${client.missingIds.join('、')}。',
+                'Play did not find: ${client.missingIds.join(', ')}.',
+              ),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ] else
           for (final plan in client.plans) ...[
             Text(
               plan.id == playAnnualProductId ? t.planAnnual : t.planMonthly,
@@ -181,15 +191,6 @@ class _Plans extends StatelessWidget {
           label: t.subscriptionRestore,
           secondary: true,
           onPressed: client == null ? null : onRestore,
-        ),
-        const SizedBox(height: AppSpace.s16),
-        TextButton(
-          onPressed: () => context.push('/terms'),
-          child: Text(t.termsOfService),
-        ),
-        TextButton(
-          onPressed: () => context.push('/settings/privacy'),
-          child: Text(t.privacyPolicy),
         ),
       ],
     );

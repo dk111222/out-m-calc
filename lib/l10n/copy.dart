@@ -328,8 +328,14 @@ class Copy {
     '这会删除本机上的家长账号、孩子、练习和家长密码。Google 或 Apple 账号本身还在，只是 Sumlet 不再保存它。Google Play 订阅要在 Play 里另行取消。',
     'This deletes the parent account, children, practice, and the parent code on this device. The Google or Apple account itself stays; Sumlet no longer keeps it. A Google Play subscription stays until it is canceled in Play.',
   );
-  String get deleteAccountCode =>
-      pick('输入家长密码以删除账号。', 'Enter the parent code to delete the account.');
+  String get deleteGuestAccountBody => pick(
+    '这会清除本机游客数据、孩子和练习。之后可以重新以游客练习。游客没有登录密码。',
+    'This clears local guest data, children, and practice. You can play as a guest again afterward. Guests do not have a sign-in password.',
+  );
+  String get deleteAccountCode => pick(
+    '输入你在设置里保存的四位家长密码。',
+    'Enter the four-digit parent code saved in Settings.',
+  );
   String get signInWithGoogle => pick('使用 Google 登录', 'Sign in with Google');
   String get signInWithApple => pick('通过 Apple 登录', 'Sign in with Apple');
   String get signInUnavailable => pick(
@@ -341,8 +347,8 @@ class Copy {
     'No account information came back. Please try again.',
   );
   String get accountAlreadyOnDevice => pick(
-    '这台设备上已有账号。请先删除账号，再用另一个登录。',
-    'This device already has an account. Delete it before using another.',
+    '这台设备上已有正式账号。请先到设置里注销，再用另一个登录。本地游客可直接改用 Google 或 Apple，孩子数据会留在本机。',
+    'This device already has a signed-in account. Delete it in Settings before using another. A local guest can switch to Google or Apple directly; children stay on this device.',
   );
   String get notSignedIn => pick('尚未登录。', 'Not signed in.');
   String get notSignedInTitle => pick('未登录', 'Not signed in');
@@ -505,8 +511,8 @@ class Copy {
     '错题练习需要 Google Play 订阅。日常练习仍然免费。',
     'Wrong-problem practice needs a Google Play subscription. Daily practice stays free.',
   );
-  String get subscribe => pick('订阅', 'Subscribe');
-  String get subscriptionTitle => pick('错题练习', 'Wrong-problem practice');
+  String get subscribe => pick('会员升级', 'Upgrade membership');
+  String get subscriptionTitle => pick('会员升级', 'Upgrade membership');
   String get subscriptionBody => pick(
     '日常练习免费。Android 上的错题练习需要 Google Play 订阅。付款由 Google Play 完成，Sumlet 不保存银行卡。',
     'Daily practice is free. Wrong-problem practice on Android needs a Google Play subscription. Google Play takes the payment. Sumlet does not store a card.',
@@ -515,8 +521,8 @@ class Copy {
   String get subscriptionRestore => pick('恢复购买', 'Restore purchases');
   String get subscriptionManage => pick('在 Google Play 中管理', 'Manage in Google Play');
   String get subscriptionMissing => pick(
-    'Google Play 还没有这个应用的订阅。',
-    'Google Play does not have a subscription for this app yet.',
+    'Google Play 没有返回可购买的订阅。请在 Play Console 核对商品 ID 必须是 sumlet_plus_monthly 与 sumlet_plus_annual（不能改成别的字符串），订阅和基础方案都要为「有效」并设好价格；把当前 Google 账号加为许可测试人员；用内部测试轨道安装的正式签名包打开（侧载的 debug 包通常读不到商品）。',
+    'Google Play returned no buyable subscription. In Play Console the product ids must be exactly sumlet_plus_monthly and sumlet_plus_annual, each with an Active base plan and prices. Add this Google account as a license tester, and open a build installed from the internal testing track (a sideloaded debug build usually cannot see the products).',
   );
   String get subscriptionUnavailable => pick(
     '这台手机现在连不上 Google Play 结算。',
@@ -587,8 +593,8 @@ class Copy {
     'Printing and extra learners are included on this device.',
   );
   String get enterPinToDeleteAll => pick(
-    '输入家长密码，删除这台设备上的全部数据。',
-    'Enter the parent code to delete everything on this device.',
+    '输入你在设置里保存的四位家长密码，删除这台设备上的全部数据。',
+    'Enter the four-digit parent code from Settings to delete everything on this device.',
   );
   String get signInFirst => pick('请先登录。', 'Sign in first.');
   String get createAccountFirst => pick('请先创建账号。', 'Create an account first.');

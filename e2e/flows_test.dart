@@ -225,7 +225,7 @@ void main() {
     await settle(tester);
     expect(find.text('首页'), findsOneWidget);
     expect(find.text('删除这台设备上的全部数据'), findsNothing);
-    expect(await app.wipeAll('1234', again: '1234'), isFalse);
+    expect(await app.wipeAll(), isFalse);
   });
 
   testWidgets('F03-H1 pause hides the speed problem', (tester) async {

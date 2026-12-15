@@ -783,6 +783,9 @@ class AppController extends ChangeNotifier {
 
   /// Records a Google or Apple identity on this device. The password fields
   /// are cleared so an older email account cannot sit beside the new sign-in.
+  ///
+  /// A local guest may upgrade to Google or Apple in place. Children and
+  /// practice on this device stay; only the parent identity fields change.
   Future<String?> signInWithIdentity({
     required String provider,
     required String subject,
@@ -795,7 +798,10 @@ class AppController extends ChangeNotifier {
     if (subject.isEmpty) return copy.signInFailed;
     final existing = settings.accountSubject;
     final hasAccount = existing != null || settings.accountEmail != null;
-    if (hasAccount && existing != subject) {
+    final upgradingGuest =
+        settings.accountProvider == 'guest' &&
+        (provider == 'google' || provider == 'apple');
+    if (hasAccount && existing != subject && !upgradingGuest) {
       return copy.accountAlreadyOnDevice;
     }
     final trimmedEmail = email?.trim();
@@ -868,13 +874,20 @@ class AppController extends ChangeNotifier {
   }
 
   /// Deletes the parent account and everything stored with it on this device.
-  Future<bool> deleteAccount(String pin, {String? again}) =>
-      wipeAll(pin, again: again);
+  ///
+  /// When no parent code exists yet, [pin] is not required — a confirm dialog
+  /// is enough. Guests never get an account password; inventing a code just to
+  /// wipe would leave them stuck looking for one that was never shown.
+  Future<bool> deleteAccount({String? pin, String? again}) =>
+      wipeAll(pin: pin, again: again);
 
-  Future<bool> wipeAll(String pin, {String? again}) async {
+  Future<bool> wipeAll({String? pin, String? again}) async {
     if (childMode) return false;
-    final ok = await submitPin(pin, again: again);
-    if (!ok) return false;
+    if (settings.parentPinHash != null) {
+      if (pin == null) return false;
+      final ok = await submitPin(pin, again: again);
+      if (!ok) return false;
+    }
     await clearGoogleRestore();
     await store.wipe();
     settings = await store.readSettings();

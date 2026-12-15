@@ -483,27 +483,36 @@ class SettingsPage extends ConsumerWidget {
               onPressed: () async {
                 final hasAccount = _hasAccount(settings);
                 final provider = settings.accountProvider;
+                final guest = provider == 'guest';
                 final leave = await showConfirm(
                   context,
                   title: hasAccount ? t.deleteAccount : t.deleteAll,
-                  body: hasAccount ? t.deleteAccountBody : t.deleteAllBody,
+                  body: hasAccount
+                      ? (guest ? t.deleteGuestAccountBody : t.deleteAccountBody)
+                      : t.deleteAllBody,
                   confirm: hasAccount ? t.deleteAccount : t.deleteAll,
                   destructive: true,
                 );
                 if (!leave || !context.mounted) return;
-                final ok = await requireParentCode(
-                  context,
-                  app,
-                  title: t.parentCode,
-                  body: hasAccount
-                      ? t.deleteAccountCode
-                      : t.enterPinToDeleteAll,
-                  action: (pin, again) => hasAccount
-                      ? app.deleteAccount(pin, again: again)
-                      : app.wipeAll(pin, again: again),
-                );
-                if (ok && hasAccount)
+                final needsPin = app.settings.parentPinHash != null;
+                final ok = needsPin
+                    ? await requireParentCode(
+                        context,
+                        app,
+                        title: t.parentCode,
+                        body: hasAccount
+                            ? t.deleteAccountCode
+                            : t.enterPinToDeleteAll,
+                        action: (pin, again) => hasAccount
+                            ? app.deleteAccount(pin: pin, again: again)
+                            : app.wipeAll(pin: pin, again: again),
+                      )
+                    : hasAccount
+                    ? await app.deleteAccount()
+                    : await app.wipeAll();
+                if (ok && hasAccount) {
                   await endProviderSession(provider, revoke: true);
+                }
                 if (ok && context.mounted) context.go('/child');
               },
             ),

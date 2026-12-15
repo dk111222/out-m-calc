@@ -1319,7 +1319,7 @@ void main() {
         ),
         app.copy.accountAlreadyOnDevice,
       );
-      expect(await app.deleteAccount('1234', again: '1234'), isTrue);
+      expect(await app.deleteAccount(), isTrue);
       expect(app.settings.signedIn, isFalse);
       expect(app.settings.accountSubject, isNull);
       expect(app.settings.accountEmail, isNull);
@@ -1327,6 +1327,42 @@ void main() {
       await directory.delete(recursive: true);
     },
   );
+
+  test('a guest can switch to Google and keep local children', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'stepmath-guest-upgrade',
+    );
+    final store = HiveAppStore();
+    await store.init(path: directory.path);
+    final catalog = Catalog.parse(
+      await File('assets/tricks/catalog.json').readAsString(),
+    );
+    final app = AppController(store: store, catalog: catalog);
+    await app.boot();
+    expect(await app.signInAsGuest(), isNull);
+    expect(
+      await app.createLearner(name: 'Ava', grade: '1'),
+      isNull,
+    );
+    final childId = app.learners.single.id;
+    await app.signOut();
+    expect(
+      await app.signInWithIdentity(
+        provider: 'google',
+        subject: 'google-from-guest',
+        email: 'parent@example.com',
+        name: 'Parent',
+      ),
+      isNull,
+    );
+    expect(app.settings.accountProvider, 'google');
+    expect(app.settings.accountSubject, 'google-from-guest');
+    expect(app.learners, hasLength(1));
+    expect(app.learners.single.id, childId);
+    expect(app.learners.single.displayName, 'Ava');
+    await store.close();
+    await directory.delete(recursive: true);
+  });
 
   test('store ignores a second submit and keeps learners apart', () async {
     final directory = await Directory.systemTemp.createTemp('stepmath');

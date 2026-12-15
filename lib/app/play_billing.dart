@@ -40,6 +40,9 @@ class PlayBilling {
   final VoidCallback _changed;
 
   final List<PlayPlan> plans = [];
+  /// Product ids Play did not return on the last query. Empty when both
+  /// Sumlet subscriptions resolved, or when billing was unavailable.
+  List<String> missingIds = const [];
   bool available = false;
   bool ready = false;
   PlayBillingNotice? notice;
@@ -62,6 +65,8 @@ class PlayBilling {
     try {
       available = await InAppPurchase.instance.isAvailable();
       if (!available) {
+        missingIds = const [];
+        plans.clear();
         ready = true;
         _changed();
         return;
@@ -69,6 +74,7 @@ class PlayBilling {
       final response = await InAppPurchase.instance.queryProductDetails(
         playProductIds,
       );
+      missingIds = List<String>.from(response.notFoundIDs)..sort();
       plans
         ..clear()
         ..addAll(plansFromDetails(response.productDetails));

@@ -870,7 +870,10 @@ Future<void> clearStoredLearning(BuildContext context, WidgetRef ref) async {
   await ref.read(appProvider).clearLearningRecords();
 }
 
-/// Deletes the parent account after a confirm step and the parent code.
+/// Deletes the parent account after a confirm step.
+///
+/// Asks for the four-digit parent code only when one was already set. Guests
+/// and fresh sign-ins have no account password to enter.
 Future<void> closeParentAccount(
   BuildContext context,
   AppController app,
@@ -878,22 +881,26 @@ Future<void> closeParentAccount(
 ) async {
   final t = Copy.of(context);
   final provider = settings.accountProvider;
+  final guest = provider == 'guest';
   final leave = await showConfirm(
     context,
     title: t.closeAccount,
-    body: t.deleteAccountBody,
+    body: guest ? t.deleteGuestAccountBody : t.deleteAccountBody,
     confirm: t.closeAccount,
     cancel: t.cancel,
     destructive: true,
   );
   if (!leave || !context.mounted) return;
-  final ok = await requireParentCode(
-    context,
-    app,
-    title: t.parentCode,
-    body: t.deleteAccountCode,
-    action: (pin, again) => app.deleteAccount(pin, again: again),
-  );
+  final needsPin = app.settings.parentPinHash != null;
+  final ok = needsPin
+      ? await requireParentCode(
+          context,
+          app,
+          title: t.parentCode,
+          body: t.deleteAccountCode,
+          action: (pin, again) => app.deleteAccount(pin: pin, again: again),
+        )
+      : await app.deleteAccount();
   if (ok) {
     await endProviderSession(provider, revoke: true);
   }
