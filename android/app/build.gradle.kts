@@ -97,29 +97,45 @@ fun releaseArchiveName(extension: String): String {
     return "sumlet-$releaseVersion-$stamp.$extension"
 }
 
-val copyReleaseBundleToSignature = tasks.register<Copy>("copyReleaseBundleToSignature") {
+fun copyReleaseArtifactToSignature(
+    extension: String,
+    outputsRelativeDir: String,
+) {
+    val sourceDir = layout.buildDirectory.dir(outputsRelativeDir).get().asFile
+    val sources = sourceDir.listFiles()?.filter { it.isFile && it.extension == extension }.orEmpty()
+    if (sources.isEmpty()) {
+        throw GradleException(
+            "No .$extension found in ${sourceDir.invariantSeparatorsPath}. " +
+                "Release packaging did not produce an artifact to copy into android/signature/.",
+        )
+    }
+    releaseSignatureDir.mkdirs()
+    val dated = File(releaseSignatureDir, releaseArchiveName(extension))
+    val stable = File(releaseSignatureDir, "app-release.$extension")
+    sources.maxBy { it.lastModified() }.copyTo(dated, overwrite = true)
+    sources.maxBy { it.lastModified() }.copyTo(stable, overwrite = true)
+    logger.lifecycle(
+        "Copied release .$extension to ${dated.invariantSeparatorsPath} " +
+            "and ${stable.invariantSeparatorsPath}",
+    )
+}
+
+val copyReleaseBundleToSignature = tasks.register("copyReleaseBundleToSignature") {
     group = "distribution"
     description = "Copy the release App Bundle into android/signature/."
-    from(layout.buildDirectory.dir("outputs/bundle/release"))
-    include("*.aab")
-    into(releaseSignatureDir)
-    rename { releaseArchiveName("aab") }
-    duplicatesStrategy = DuplicatesStrategy.INCLUDE
-    doFirst {
-        File(releaseSignatureDir, "app-release.aab").delete()
+    // Always run after bundleRelease so a same-day rebuild still refreshes the file.
+    outputs.upToDateWhen { false }
+    doLast {
+        copyReleaseArtifactToSignature("aab", "outputs/bundle/release")
     }
 }
 
-val copyReleaseApkToSignature = tasks.register<Copy>("copyReleaseApkToSignature") {
+val copyReleaseApkToSignature = tasks.register("copyReleaseApkToSignature") {
     group = "distribution"
     description = "Copy the release APK into android/signature/."
-    from(layout.buildDirectory.dir("outputs/apk/release"))
-    include("*.apk")
-    into(releaseSignatureDir)
-    rename { releaseArchiveName("apk") }
-    duplicatesStrategy = DuplicatesStrategy.INCLUDE
-    doFirst {
-        File(releaseSignatureDir, "app-release.apk").delete()
+    outputs.upToDateWhen { false }
+    doLast {
+        copyReleaseArtifactToSignature("apk", "outputs/apk/release")
     }
 }
 
