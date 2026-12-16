@@ -90,6 +90,9 @@ String googleServicesMessage(Copy copy, int status) {
       return copy.signInGoogleAccount;
     case 7:
       return copy.signInNetwork;
+    case 10:
+      // DEVELOPER_ERROR: package name / SHA-1 not registered for this install.
+      return copy.signInGoogleMisconfigured;
     default:
       return copy.signInGoogleFailed;
   }
@@ -106,6 +109,10 @@ String _platformMessage(Copy copy, PlatformException error, String provider) {
   }
   final status = _apiStatus(error.message);
   if (status != null) {
+    // 10 = DEVELOPER_ERROR, 12500 = SIGN_IN_FAILED (often bad SHA-1 / OAuth).
+    if (status == 10 || status == 12500) {
+      return copy.signInGoogleMisconfigured;
+    }
     final named = googleServicesMessage(copy, status);
     if (status == 1 ||
         status == 2 ||
@@ -117,9 +124,20 @@ String _platformMessage(Copy copy, PlatformException error, String provider) {
         status == 19) {
       return named;
     }
+    if (provider == 'google') {
+      return copy.pick(
+        '使用 Google 登录没有完成（错误 $status）。请再试一次。',
+        'Google sign-in did not finish (error $status). Please try again.',
+      );
+    }
   }
   final text = (error.message ?? '').toLowerCase();
   if (text.contains('network')) return copy.signInNetwork;
+  if (text.contains('developer_error') ||
+      text.contains('apiexception: 10') ||
+      text.contains('apiexception: 12500')) {
+    return copy.signInGoogleMisconfigured;
+  }
   if (text.contains('service_missing') || text.contains('service_invalid')) {
     return copy.signInGoogleServicesMissing;
   }

@@ -57,10 +57,12 @@ android {
             signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
-            // Keep the .aab downloadable size down; Play / crash tools can use
-            // separate symbol uploads when needed.
+            // Flutter 3.44 checks the finished .aab for libflutter.so.sym /
+            // libapp.so.sym. NONE leaves those out and the build is rejected
+            // as "failed to strip debug symbols". SYMBOL_TABLE keeps the
+            // stripped .so files small and still satisfies that check.
             ndk {
-                debugSymbolLevel = "NONE"
+                debugSymbolLevel = "SYMBOL_TABLE"
             }
         }
     }

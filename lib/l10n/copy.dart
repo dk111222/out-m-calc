@@ -470,6 +470,10 @@ class Copy {
     '使用 Google 登录没有完成。请再试一次。',
     'Google sign-in did not finish. Please try again.',
   );
+  String get signInGoogleMisconfigured => pick(
+    'Google 登录配置不匹配。请在 Google Cloud 为包名 com.ga.math 登记 Play「应用签名」证书的 SHA-1，并确认 OAuth 同意屏幕已加当前账号为测试用户。',
+    'Google sign-in is misconfigured. In Google Cloud, register the Play App Signing SHA-1 for package com.ga.math, and add this account as an OAuth test user if the consent screen is still in testing.',
+  );
   String get signInAppleFailed => pick(
     '使用 Apple 登录没有完成。请再试一次。',
     'Apple sign-in did not finish. Please try again.',
