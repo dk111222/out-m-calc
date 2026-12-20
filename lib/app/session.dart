@@ -110,6 +110,16 @@ class AppController extends ChangeNotifier {
     return _playBillingOpen ??= _openPlayBilling();
   }
 
+  /// Queries Play for past purchases and writes
+  /// [DeviceSettings.subscriptionActive]. A new device with the same
+  /// Play account picks the membership up here. Subscribe runs this
+  /// first so an already-owned plan does not buy again.
+  Future<void> restorePlaySubscription() async {
+    if (!playBilling) return;
+    await openPlayBilling();
+    await playBillingClient?.refresh();
+  }
+
   Future<void> _openPlayBilling() async {
     final client = PlayBilling(setPlaySubscription, notifyListeners);
     playBillingClient = client;
@@ -784,8 +794,9 @@ class AppController extends ChangeNotifier {
   /// Records a Google or Apple identity on this device. The password fields
   /// are cleared so an older email account cannot sit beside the new sign-in.
   ///
-  /// A local guest may upgrade to Google or Apple in place. Children and
-  /// practice on this device stay; only the parent identity fields change.
+  /// A local guest may upgrade to Google or Apple in place. After sign-out,
+  /// another Google or Apple account can take this device. Children and
+  /// practice stay; only the parent identity fields change.
   Future<String?> signInWithIdentity({
     required String provider,
     required String subject,
@@ -801,20 +812,30 @@ class AppController extends ChangeNotifier {
     final upgradingGuest =
         settings.accountProvider == 'guest' &&
         (provider == 'google' || provider == 'apple');
-    if (hasAccount && existing != subject && !upgradingGuest) {
+    final switchingAfterSignOut = !settings.signedIn;
+    if (hasAccount &&
+        existing != subject &&
+        !upgradingGuest &&
+        !switchingAfterSignOut) {
       return copy.accountAlreadyOnDevice;
     }
+    final replacing = hasAccount && existing != subject;
     final trimmedEmail = email?.trim();
     final trimmedName = name?.trim();
+    final nextEmail = trimmedEmail == null || trimmedEmail.isEmpty
+        ? (replacing ? null : settings.accountEmail)
+        : trimmedEmail;
+    final nextName = trimmedName == null || trimmedName.isEmpty
+        ? (replacing ? null : settings.accountName)
+        : trimmedName;
     settings = settings.copyWith(
       accountProvider: provider,
       accountSubject: subject,
-      accountEmail: trimmedEmail == null || trimmedEmail.isEmpty
-          ? settings.accountEmail
-          : trimmedEmail,
-      accountName: trimmedName == null || trimmedName.isEmpty
-          ? settings.accountName
-          : trimmedName,
+      accountEmail: nextEmail,
+      clearAccountEmail: nextEmail == null,
+      accountName: nextName,
+      clearAccountName: nextName == null,
+      clearAvatar: replacing,
       clearPassword: true,
       signedIn: true,
       updatedAt: clock.now().toUtc(),
@@ -836,19 +857,23 @@ class AppController extends ChangeNotifier {
           email: settings.accountEmail,
         ),
       );
+      unawaited(restorePlaySubscription());
     }
     return null;
   }
 
   /// A guest identity never leaves this device. Signing in again keeps that
-  /// same account, including its name and children.
+  /// same account, including its name and children. After a parent signs
+  /// out, guest play can start again on this device.
   Future<String?> signInAsGuest() async {
     final existing = settings.accountSubject;
     final returning =
         settings.accountProvider == 'guest' &&
         existing != null &&
         existing.isNotEmpty;
-    if (!returning && existing != null) return copy.accountAlreadyOnDevice;
+    if (settings.signedIn && !returning && existing != null) {
+      return copy.accountAlreadyOnDevice;
+    }
     return signInWithIdentity(
       provider: 'guest',
       subject: returning ? existing : newId(),

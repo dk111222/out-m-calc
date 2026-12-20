@@ -569,11 +569,18 @@ class AccountSettingsPage extends ConsumerWidget {
           const AvatarHeader(),
           const SizedBox(height: AppSpace.s24),
           AppButton(
-            label: guest ? t.switchAccount : t.signOut,
+            label: t.switchAccount,
             secondary: true,
-            onPressed: () =>
-                guest ? _switchAccount(context, ref) : _signOut(context, ref),
+            onPressed: () => _switchAccount(context, ref),
           ),
+          if (!guest) ...[
+            const SizedBox(height: AppSpace.s12),
+            AppButton(
+              label: t.signOut,
+              secondary: true,
+              onPressed: () => _signOut(context, ref),
+            ),
+          ],
           const SizedBox(height: AppSpace.s12),
           TextButton(
             onPressed: () => closeParentAccount(context, app, settings),

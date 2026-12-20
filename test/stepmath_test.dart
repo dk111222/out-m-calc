@@ -1310,15 +1310,28 @@ void main() {
       );
       expect(app.settings.signedIn, isTrue);
       expect(app.settings.accountProvider, 'google');
-      await app.signOut();
       expect(
         await app.signInWithIdentity(
-          provider: 'apple',
-          subject: 'apple-user-2',
+          provider: 'google',
+          subject: 'google-user-9',
           email: 'other@example.com',
         ),
         app.copy.accountAlreadyOnDevice,
       );
+      await app.signOut();
+      expect(
+        await app.signInWithIdentity(
+          provider: 'google',
+          subject: 'google-user-2',
+          email: 'other@example.com',
+          name: 'Other',
+        ),
+        isNull,
+      );
+      expect(app.settings.signedIn, isTrue);
+      expect(app.settings.accountSubject, 'google-user-2');
+      expect(app.settings.accountEmail, 'other@example.com');
+      expect(app.settings.accountName, 'Other');
       expect(await app.deleteAccount(), isTrue);
       expect(app.settings.signedIn, isFalse);
       expect(app.settings.accountSubject, isNull);
@@ -1822,7 +1835,7 @@ void main() {
       expect(await app.signInAsGuest(), isNull);
       expect(app.settings.signedIn, isTrue);
       expect(app.settings.accountProvider, 'guest');
-      expect(app.settings.accountName, '本地游客');
+      expect(app.settings.accountName, app.copy.localGuest);
       final subject = app.settings.accountSubject;
       expect(
         await app.createLearner(name: '访客', grade: '1', guest: true),
@@ -1840,8 +1853,11 @@ void main() {
           provider: 'google',
           subject: 'someone-else',
         ),
-        app.copy.accountAlreadyOnDevice,
+        isNull,
       );
+      expect(app.settings.accountProvider, 'google');
+      expect(app.settings.accountSubject, 'someone-else');
+      expect(app.learners.single.id, childId);
       await app.enterChild(app.learners.single.id);
       expect(app.redirect('/sign-in'), isNull);
       expect(app.redirect('/terms'), isNull);

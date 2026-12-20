@@ -347,8 +347,8 @@ class Copy {
     'No account information came back. Please try again.',
   );
   String get accountAlreadyOnDevice => pick(
-    '这台设备上已有正式账号。请先到设置里注销，再用另一个登录。本地游客可直接改用 Google 或 Apple，孩子数据会留在本机。',
-    'This device already has a signed-in account. Delete it in Settings before using another. A local guest can switch to Google or Apple directly; children stay on this device.',
+    '这台设备上已有账号登录。请先退出登录，再用另一个账号登录。孩子和练习会留在本机。',
+    'This device already has an account signed in. Sign out first, then sign in with another account. Children and practice stay on this device.',
   );
   String get notSignedIn => pick('尚未登录。', 'Not signed in.');
   String get notSignedInTitle => pick('未登录', 'Not signed in');
@@ -491,9 +491,8 @@ class Copy {
     'The sign-in could not be saved on this device. Please try again.',
   );
   String get signInAccountExists => pick(
-    '这台设备上已有账号。家长可以在设置里删除后再试。',
-    'This device already has an account. '
-        'A parent can delete it in Settings, then try again.',
+    '这台设备上已有账号登录。请先退出登录，再用新的账号登录。',
+    'This device already has an account signed in. Sign out first, then sign in with the new account.',
   );
   String get homeRecords => pick('记录', 'Records');
   String get homeMistakes => pick('错题', 'Mistakes');
@@ -518,12 +517,19 @@ class Copy {
   String get subscribe => pick('会员升级', 'Upgrade membership');
   String get subscriptionTitle => pick('会员升级', 'Upgrade membership');
   String get subscriptionBody => pick(
-    '日常练习免费。Android 上的错题练习需要 Google Play 订阅。付款由 Google Play 完成，Sumlet 不保存银行卡。',
-    'Daily practice is free. Wrong-problem practice on Android needs a Google Play subscription. Google Play takes the payment. Sumlet does not store a card.',
+    '升级会员后，可解锁拍照批改、手写输入等功能。',
+    'Upgrade to unlock photo grading, handwriting, and more.',
+  );
+  String get subscriptionPayNote => pick(
+    '付款由 Google Play 完成，Sumlet 不保存银行卡。',
+    'Payment is handled by Google Play. Sumlet does not store a card.',
   );
   String get subscriptionOn => pick('订阅有效', 'Subscription active');
   String get subscriptionRestore => pick('恢复购买', 'Restore purchases');
   String get subscriptionManage => pick('在 Google Play 中管理', 'Manage in Google Play');
+  String get subscriptionPay => pick('订阅会员', 'Subscribe');
+  String get subscriptionRegionBlocked =>
+      pick('该地址无法订阅', 'Not available in this region');
   String get subscriptionMissing => pick(
     'Google Play 没有返回可购买的订阅。请在 Play Console 核对商品 ID 必须是 sumlet_plus_monthly 与 sumlet_plus_annual（不能改成别的字符串），订阅和基础方案都要为「有效」并设好价格；把当前 Google 账号加为许可测试人员；用内部测试轨道安装的正式签名包打开（侧载的 debug 包通常读不到商品）。',
     'Google Play returned no buyable subscription. In Play Console the product ids must be exactly sumlet_plus_monthly and sumlet_plus_annual, each with an Active base plan and prices. Add this Google account as a license tester, and open a build installed from the internal testing track (a sideloaded debug build usually cannot see the products).',
@@ -543,8 +549,8 @@ class Copy {
     '请家长输入密码后再订阅。',
     'A parent enters the code before subscribing.',
   );
-  String get planAnnual => pick('按年', 'Annual');
-  String get planMonthly => pick('按月', 'Monthly');
+  String get planAnnual => pick('年套餐', 'Yearly');
+  String get planMonthly => pick('月套餐', 'Monthly');
   String subscriptionRenews(String price, String period) => pick(
     '$price，$period。在 Google Play 取消前会自动续订。',
     '$price, $period. It renews until you cancel in Google Play.',

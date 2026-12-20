@@ -1419,6 +1419,8 @@ class DeviceSettings {
     String? accountName,
     String? accountAvatarPath,
     bool clearAvatar = false,
+    bool clearAccountEmail = false,
+    bool clearAccountName = false,
     bool clearPassword = false,
     bool? signedIn,
     bool? subscriptionActive,
@@ -1444,14 +1446,16 @@ class DeviceSettings {
       extraLearnersUnlocked:
           extraLearnersUnlocked ?? this.extraLearnersUnlocked,
       printUnlocked: printUnlocked ?? this.printUnlocked,
-      accountEmail: accountEmail ?? this.accountEmail,
+      accountEmail: clearAccountEmail
+          ? null
+          : (accountEmail ?? this.accountEmail),
       accountPasswordHash: clearPassword
           ? null
           : (accountPasswordHash ?? this.accountPasswordHash),
       accountSalt: clearPassword ? null : (accountSalt ?? this.accountSalt),
       accountProvider: accountProvider ?? this.accountProvider,
       accountSubject: accountSubject ?? this.accountSubject,
-      accountName: accountName ?? this.accountName,
+      accountName: clearAccountName ? null : (accountName ?? this.accountName),
       accountAvatarPath: clearAvatar
           ? null
           : (accountAvatarPath ?? this.accountAvatarPath),

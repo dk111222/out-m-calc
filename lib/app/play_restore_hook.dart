@@ -27,7 +27,7 @@ class _PlayRestoreHookState extends ConsumerState<PlayRestoreHook> {
   Future<void> _sync() async {
     if (!mounted) return;
     final app = ref.read(appProvider);
-    unawaited(app.openPlayBilling());
+    unawaited(app.restorePlaySubscription());
     final settings = app.settings;
     if (settings.signedIn && settings.accountProvider == 'google') {
       final subject = settings.accountSubject;

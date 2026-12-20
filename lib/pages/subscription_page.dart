@@ -26,7 +26,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(appProvider).openPlayBilling();
+      ref.read(appProvider).restorePlaySubscription();
     });
   }
 
@@ -45,6 +45,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
     return PageFrame(
       title: t.subscriptionTitle,
       showTitle: true,
+      scroll: false,
       leading: IconButton(
         tooltip: t.back,
         onPressed: () {
@@ -58,12 +59,22 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
       ),
       body: app.childMode
           ? _ParentGate(onOpen: _leaveChild)
-          : _Plans(
-              billing: billing,
-              active: app.settings.subscriptionActive,
-              buying: _buying,
-              onBuy: _buy,
-              onRestore: () => billing?.refresh(),
+          : LayoutBuilder(
+              builder: (context, constraints) {
+                return Align(
+                  alignment: Alignment.topCenter,
+                  child: SizedBox(
+                    width: constraints.maxWidth.clamp(0, AppSpace.column),
+                    height: constraints.maxHeight,
+                    child: _Plans(
+                      billing: billing,
+                      active: app.settings.subscriptionActive,
+                      buying: _buying,
+                      onBuy: _buy,
+                    ),
+                  ),
+                );
+              },
             ),
     );
   }
@@ -81,9 +92,21 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
   }
 
   Future<void> _buy(PlayPlan plan) async {
-    final billing = ref.read(appProvider).playBillingClient;
-    if (billing == null || _buying != null) return;
+    final app = ref.read(appProvider);
+    if (_buying != null) return;
     setState(() => _buying = plan.id);
+    await app.restorePlaySubscription();
+    if (!mounted) return;
+    final billing = app.playBillingClient;
+    if (billing == null) {
+      setState(() => _buying = null);
+      return;
+    }
+    if (app.settings.subscriptionActive &&
+        billing.owned?.productID == plan.id) {
+      setState(() => _buying = null);
+      return;
+    }
     final started = await billing.buy(plan);
     if (!started && mounted) setState(() => _buying = null);
   }
@@ -108,38 +131,62 @@ class _ParentGate extends StatelessWidget {
   }
 }
 
-class _Plans extends StatelessWidget {
+class _Plans extends StatefulWidget {
   const _Plans({
     required this.billing,
     required this.active,
     required this.buying,
     required this.onBuy,
-    required this.onRestore,
   });
 
   final PlayBilling? billing;
   final bool active;
   final String? buying;
   final Future<void> Function(PlayPlan plan) onBuy;
-  final VoidCallback onRestore;
+
+  @override
+  State<_Plans> createState() => _PlansState();
+}
+
+class _PlansState extends State<_Plans> {
+  String _selected = playMonthlyProductId;
+
+  PlayPlan? _plan(String id) {
+    for (final plan in widget.billing?.plans ?? const <PlayPlan>[]) {
+      if (plan.id == id) return plan;
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
     final t = Copy.of(context);
-    final client = billing;
+    final client = widget.billing;
     final notice = switch (client?.notice) {
       PlayBillingNotice.canceled => t.subscriptionCanceled,
       PlayBillingNotice.pending => t.subscriptionPending,
       PlayBillingNotice.failed => t.subscriptionFailed,
       null => null,
     };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final loading = client == null || !client.ready;
+    final blocked = !loading && (!client.available || client.plans.isEmpty);
+    final selected = _plan(_selected);
+    final hintStyle = Theme.of(context).textTheme.bodyMedium;
+    Widget hint(String text, {TextStyle? style}) {
+      return Text(
+        text,
+        textAlign: TextAlign.center,
+        style: style ?? hintStyle,
+      );
+    }
+
+    final top = Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Text(t.subscriptionBody),
-        const SizedBox(height: AppSpace.s16),
-        if (active) ...[
-          Text(
+        hint(t.subscriptionBody),
+        if (widget.active) ...[
+          const SizedBox(height: AppSpace.s12),
+          hint(
             t.subscriptionOn,
             style: Theme.of(context).textTheme.titleMedium,
           ),
@@ -149,58 +196,79 @@ class _Plans extends StatelessWidget {
             secondary: true,
             onPressed: _manage,
           ),
-          const SizedBox(height: AppSpace.s16),
         ],
-        if (client == null || !client.ready)
-          const Center(child: CircularProgressIndicator())
-        else if (!client.available)
-          Text(t.subscriptionUnavailable)
-        else if (client.plans.isEmpty) ...[
-          Text(t.subscriptionMissing),
-          if (client.missingIds.isNotEmpty) ...[
-            const SizedBox(height: AppSpace.s12),
-            Text(
-              t.pick(
-                'Play 未找到：${client.missingIds.join('、')}。',
-                'Play did not find: ${client.missingIds.join(', ')}.',
+      ],
+    );
+
+    final middle = loading
+        ? const Center(child: CircularProgressIndicator())
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: _PlanCard(
+                      title: t.planMonthly,
+                      price: _plan(playMonthlyProductId)?.price,
+                      fill: AppColors.of(context).peach,
+                      selected: _selected == playMonthlyProductId,
+                      onTap: () =>
+                          setState(() => _selected = playMonthlyProductId),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.s12),
+                  Expanded(
+                    child: _PlanCard(
+                      title: t.planAnnual,
+                      price: _plan(playAnnualProductId)?.price,
+                      fill: AppColors.of(context).sky,
+                      selected: _selected == playAnnualProductId,
+                      onTap: () =>
+                          setState(() => _selected = playAnnualProductId),
+                    ),
+                  ),
+                ],
               ),
-              style: Theme.of(context).textTheme.bodySmall,
+              const SizedBox(height: AppSpace.s16),
+              AppButton(
+                label: blocked
+                    ? t.subscriptionRegionBlocked
+                    : t.subscriptionPay,
+                busy: widget.buying == _selected,
+                onPressed: blocked || selected == null || widget.buying != null
+                    ? null
+                    : () => widget.onBuy(selected),
+              ),
+            ],
+          );
+
+    return Column(
+      children: [
+        Expanded(child: Center(child: top)),
+        middle,
+        Expanded(
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (notice != null) ...[
+                  hint(notice),
+                  const SizedBox(height: AppSpace.s12),
+                ],
+                hint(
+                  t.subscriptionPayNote,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: AppSpace.s8),
+              ],
             ),
-          ],
-        ] else
-          for (final plan in client.plans) ...[
-            Text(
-              plan.id == playAnnualProductId ? t.planAnnual : t.planMonthly,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: AppSpace.s8),
-            Text(_renewal(t, plan)),
-            const SizedBox(height: AppSpace.s12),
-            AppButton(
-              label: t.subscribe,
-              busy: buying == plan.id,
-              onPressed: buying == null ? () => onBuy(plan) : null,
-            ),
-            const SizedBox(height: AppSpace.s16),
-          ],
-        if (notice != null) ...[
-          Text(notice),
-          const SizedBox(height: AppSpace.s12),
-        ],
-        AppButton(
-          label: t.subscriptionRestore,
-          secondary: true,
-          onPressed: client == null ? null : onRestore,
+          ),
         ),
       ],
     );
-  }
-
-  String _renewal(Copy t, PlayPlan plan) {
-    final period = t.billingPeriodPhrase(plan.period);
-    final trial = plan.trialPeriod;
-    if (trial == null) return t.subscriptionRenews(plan.price, period);
-    return t.subscriptionTrial(t.billingLength(trial), plan.price, period);
   }
 
   Future<void> _manage() async {
@@ -208,5 +276,68 @@ class _Plans extends StatelessWidget {
       'https://play.google.com/store/account/subscriptions?package=com.ga.math',
     );
     await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+}
+
+class _PlanCard extends StatelessWidget {
+  const _PlanCard({
+    required this.title,
+    required this.price,
+    required this.fill,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String title;
+  final String? price;
+  final Color fill;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final theme = Theme.of(context);
+    return Material(
+      color: fill,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppSpace.rLg),
+        side: BorderSide(
+          color: selected ? colors.accentInk : colors.border.withValues(alpha: 0.4),
+          width: selected ? 3 : 1,
+        ),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppSpace.rLg),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.s16,
+            vertical: AppSpace.s24,
+          ),
+          child: SizedBox(
+            width: double.infinity,
+            child: Column(
+              children: [
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: AppSpace.s8),
+                Text(
+                  price ?? '--',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
