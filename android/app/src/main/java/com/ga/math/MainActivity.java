@@ -1,11 +1,18 @@
 package com.ga.math;
 
+import android.Manifest;
+import android.content.ContentValues;
 import android.content.Context;
+import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
 
 import androidx.annotation.NonNull;
 
+import java.io.OutputStream;
 import java.util.HashMap;
 
 import io.flutter.embedding.android.FlutterActivity;
@@ -14,6 +21,11 @@ import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
 
 public class MainActivity extends FlutterActivity {
+    private static final int ALBUM_PERMISSION = 7142;
+    private byte[] pendingAlbumBytes;
+    private String pendingAlbumName;
+    private MethodChannel.Result pendingAlbumResult;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         // This phone leaves the Android 12 splash window on top (it stays the
@@ -37,6 +49,10 @@ public class MainActivity extends FlutterActivity {
                 .setMethodCallHandler(this::onGoogleCall);
         new MethodChannel(flutterEngine.getDartExecutor().getBinaryMessenger(), "app.stepmath/restore")
                 .setMethodCallHandler(this::onRestoreCall);
+        new MethodChannel(flutterEngine.getDartExecutor().getBinaryMessenger(), "app.stepmath/gemini")
+                .setMethodCallHandler(this::onGeminiCall);
+        new MethodChannel(flutterEngine.getDartExecutor().getBinaryMessenger(), "app.stepmath/album")
+                .setMethodCallHandler(this::onAlbumCall);
         HandwritingBridge.attach(flutterEngine.getDartExecutor().getBinaryMessenger(), this);
     }
 
@@ -102,6 +118,99 @@ public class MainActivity extends FlutterActivity {
             default:
                 result.notImplemented();
         }
+    }
+
+    private void onAlbumCall(@NonNull MethodCall call, @NonNull MethodChannel.Result result) {
+        if (!"saveJpeg".equals(call.method)) {
+            result.notImplemented();
+            return;
+        }
+        final byte[] bytes = call.argument("bytes");
+        final String name = call.argument("name");
+        if (bytes == null || bytes.length == 0) {
+            result.error("album", "The graded photo is empty.", null);
+            return;
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+                && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != PackageManager.PERMISSION_GRANTED) {
+            pendingAlbumBytes = bytes;
+            pendingAlbumName = name == null ? "sumlet-grade.jpg" : name;
+            pendingAlbumResult = result;
+            requestPermissions(
+                    new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE},
+                    ALBUM_PERMISSION
+            );
+            return;
+        }
+        writeAlbum(bytes, name == null ? "sumlet-grade.jpg" : name, result);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(
+            int requestCode,
+            @NonNull String[] permissions,
+            @NonNull int[] grantResults
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != ALBUM_PERMISSION || pendingAlbumResult == null) return;
+        final MethodChannel.Result result = pendingAlbumResult;
+        final byte[] bytes = pendingAlbumBytes;
+        final String name = pendingAlbumName;
+        pendingAlbumResult = null;
+        pendingAlbumBytes = null;
+        pendingAlbumName = null;
+        if (grantResults.length == 0 || grantResults[0] != PackageManager.PERMISSION_GRANTED) {
+            result.error("album", "Photo access was not allowed.", null);
+            return;
+        }
+        writeAlbum(bytes, name, result);
+    }
+
+    private void writeAlbum(byte[] bytes, String name, MethodChannel.Result result) {
+        final ContentValues values = new ContentValues();
+        values.put(MediaStore.Images.Media.DISPLAY_NAME, name);
+        values.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            values.put(
+                    MediaStore.Images.Media.RELATIVE_PATH,
+                    Environment.DIRECTORY_PICTURES + "/Sumlet"
+            );
+            values.put(MediaStore.Images.Media.IS_PENDING, 1);
+        }
+        final Uri uri = getContentResolver().insert(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                values
+        );
+        if (uri == null) {
+            result.error("album", "The album could not be opened.", null);
+            return;
+        }
+        try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+            if (out == null) {
+                result.error("album", "The album could not be opened.", null);
+                return;
+            }
+            out.write(bytes);
+        } catch (Exception error) {
+            getContentResolver().delete(uri, null, null);
+            result.error("album", "The photo could not be saved.", null);
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            final ContentValues done = new ContentValues();
+            done.put(MediaStore.Images.Media.IS_PENDING, 0);
+            getContentResolver().update(uri, done, null, null);
+        }
+        result.success(null);
+    }
+
+    private void onGeminiCall(@NonNull MethodCall call, @NonNull MethodChannel.Result result) {
+        if (!"apiKey".equals(call.method)) {
+            result.notImplemented();
+            return;
+        }
+        result.success(BuildConfig.GEMINI_API_KEY);
     }
 
     private void onGoogleCall(@NonNull MethodCall call, @NonNull MethodChannel.Result result) {

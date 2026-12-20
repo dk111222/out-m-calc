@@ -11,6 +11,7 @@ import '../app/theme.dart';
 import '../domain/core.dart';
 import '../l10n/copy.dart';
 import 'handwriting.dart';
+import 'membership.dart';
 
 class PageFrame extends StatelessWidget {
   const PageFrame({
@@ -879,16 +880,23 @@ class AnswerEntry extends StatefulWidget {
 class _AnswerEntryState extends State<AnswerEntry> {
   int _clearTick = 0;
 
-  @override
-  void initState() {
-    super.initState();
-    unawaited(warmHandwriting().then((_) {}, onError: (Object _) {}));
-  }
-
   void _clear() {
     widget.onReplace('');
     if (!answerByHandwriting) return;
     setState(() => _clearTick++);
+  }
+
+  void _chooseHandwriting() {
+    if (!membershipOpen(context)) {
+      promptMembershipUpgrade(
+        context,
+        Copy.of(context).handwritingNeedsMembership,
+      );
+      return;
+    }
+    setState(() => answerByHandwriting = true);
+    // MyScript activates on this first switch, and only for a member.
+    unawaited(warmHandwriting().then((_) {}, onError: (Object _) {}));
   }
 
   @override
@@ -896,7 +904,7 @@ class _AnswerEntryState extends State<AnswerEntry> {
     final t = Copy.of(context);
     final colors = AppColors.of(context);
     final keyExtent = widget.keyExtent ?? AppSpace.minTarget;
-    final handwriting = answerByHandwriting;
+    final handwriting = answerByHandwriting && membershipOpen(context);
     ButtonStyle pressStyle(Color ink) {
       return ButtonStyle(
         splashFactory: InkRipple.splashFactory,
@@ -950,15 +958,7 @@ class _AnswerEntryState extends State<AnswerEntry> {
                               extent: slot.extent,
                               selected: handwriting,
                               label: t.switchToHandwriting,
-                              onTap: () {
-                                setState(() => answerByHandwriting = true);
-                                unawaited(
-                                  warmHandwriting().then(
-                                    (_) {},
-                                    onError: (Object _) {},
-                                  ),
-                                );
-                              },
+                              onTap: _chooseHandwriting,
                               child: const Icon(Icons.draw, size: 20),
                             ),
                           ],

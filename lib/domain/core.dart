@@ -1479,12 +1479,13 @@ class DeviceSettings {
 
 /// How many children this sign-in may keep.
 ///
-/// Guest, Google, and Apple each keep three. The Me page watches the
-/// result through `appProvider`, the Riverpod handle for [AppController].
+/// A guest keeps one. Google and Apple each keep three. The Me page
+/// watches the result through `appProvider`, the Riverpod handle for
+/// [AppController].
 int learnerCapFor(DeviceSettings settings) {
   switch (settings.accountProvider) {
     case 'guest':
-      return 3;
+      return 1;
     case 'google':
     case 'apple':
       return 3;

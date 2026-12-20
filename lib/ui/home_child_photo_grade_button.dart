@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../app/providers.dart';
 import '../app/theme.dart';
-import 'platform_prompt.dart';
 import '../l10n/copy.dart';
+import 'membership.dart';
 
-/// Photo grading stays on the home card. This version only explains that it
-/// is not available yet.
-class HomeChildPhotoGradeButton extends StatelessWidget {
+/// Photo grading is a membership feature. A non-member is asked to upgrade.
+class HomeChildPhotoGradeButton extends ConsumerWidget {
   const HomeChildPhotoGradeButton({
     super.key,
     required this.learnerId,
@@ -16,28 +18,30 @@ class HomeChildPhotoGradeButton extends StatelessWidget {
   final String learnerId;
   final bool compact;
 
-  void _unavailable(BuildContext context) {
-    showPlatformMessage(
-      context,
-      Copy.of(context).pick(
-        '拍下题目即可批改。当前版本暂不支持。',
-        'Take a photo of a problem to check the answer. Not available in this version yet.',
-      ),
-    );
+  void _open(BuildContext context, WidgetRef ref) {
+    final app = ref.read(appProvider);
+    if (!app.vipOpen) {
+      promptMembershipUpgrade(
+        context,
+        Copy.of(context).photoNeedsMembership,
+      );
+      return;
+    }
+    context.push('/photo-grade/$learnerId');
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colors = AppColors.of(context);
     if (!compact) {
       return OutlinedButton.icon(
-        onPressed: () => _unavailable(context),
+        onPressed: () => _open(context, ref),
         icon: const Icon(Icons.photo_camera_outlined, size: 18),
         label: Text(Copy.of(context).homeCheckWork),
       );
     }
     return InkWell(
-      onTap: () => _unavailable(context),
+      onTap: () => _open(context, ref),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: Row(

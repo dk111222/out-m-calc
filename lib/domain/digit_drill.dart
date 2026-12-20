@@ -482,7 +482,8 @@ DigitOperands? rollDigitOperands({
     final quotientLimit = tenPow(digits - 1) - 1;
     final dividendLimit = tenPow(digits) - 1;
     final hi = min(quotientLimit, dividendLimit ~/ carrier);
-    for (var quotient = 1; quotient <= hi; quotient++) {
+    // Quotient 1 makes the dividend equal the divisor.
+    for (var quotient = 2; quotient <= hi; quotient++) {
       pairs.add((carrier * quotient, carrier));
     }
   }
@@ -501,7 +502,8 @@ List<int> _divisors(int dividend, int digits) {
   final quotientLimit = tenPow(digits - 1) - 1;
   final divisors = <int>[];
   final hi = min(quotientLimit, dividend ~/ 10);
-  for (var quotient = 1; quotient <= hi; quotient++) {
+  // Quotient 1 makes the divisor equal the dividend.
+  for (var quotient = 2; quotient <= hi; quotient++) {
     if (dividend % quotient != 0) continue;
     final divisor = dividend ~/ quotient;
     if (digitLen(divisor) < 2 || digitLen(divisor) > digits) continue;

@@ -35,7 +35,9 @@ import 'package:stepmath/domain/machines.dart';
 import 'package:stepmath/app/gemini_grading_service.dart';
 import 'package:stepmath/domain/error_question.dart';
 import 'package:stepmath/export/pdfs.dart';
+import 'package:stepmath/domain/grade_marks.dart';
 import 'package:stepmath/domain/mistake_review.dart';
+import 'package:image/image.dart' as img;
 import 'package:stepmath/app/play_plans.dart';
 import 'package:stepmath/domain/training_record.dart';
 
@@ -76,11 +78,7 @@ void main() {
       isFalse,
     );
     expect(
-      errorTrainingAllowed(
-        signedIn: true,
-        subscribed: true,
-        playBilling: true,
-      ),
+      errorTrainingAllowed(signedIn: true, subscribed: true, playBilling: true),
       isTrue,
     );
   });
@@ -441,6 +439,42 @@ void main() {
     );
     unique(counted);
     expect(counted, hasLength(60));
+  });
+
+  test('one practice round has at most one division by the same number', () {
+    int equalDivisions(List<Problem> items) => items
+        .where((item) => dividendMatchesDivisor(shownQuestion(item)))
+        .length;
+
+    for (final seed in [1, 3, 7, 11]) {
+      expect(
+        equalDivisions(buildGradeThreeDaily(Random(seed))),
+        lessThanOrEqualTo(1),
+      );
+      expect(
+        equalDivisions(buildGradeFourDaily(Random(seed))),
+        lessThanOrEqualTo(1),
+      );
+      final facts = buildSpeedQueue(
+        speedDefault('3').copyWith(operation: 'division', limitValue: 20),
+        '3',
+        Random(seed),
+      );
+      expect(equalDivisions(facts), 0, reason: facts.map((e) => e.prompt).join(', '));
+      final wide = buildSpeedQueue(
+        speedDefault('4').copyWith(operation: 'division', limitValue: 20),
+        '4',
+        Random(seed),
+      );
+      expect(equalDivisions(wide), lessThanOrEqualTo(1));
+      final halves = buildLearnRound(
+        trickId: 'g2-div-2',
+        standard: true,
+        reviews: const [],
+        rng: Random(seed),
+      );
+      expect(equalDivisions(halves), lessThanOrEqualTo(1));
+    }
   });
 
   test('first grade daily practice stays inside the grade 1 facts', () {
@@ -1093,6 +1127,115 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('handwriting asks a non-member to upgrade', (tester) async {
+    addTearDown(() => answerByHandwriting = false);
+    answerByHandwriting = false;
+    final directory = await tester.runAsync(
+      () => Directory.systemTemp.createTemp('stepmath-hand-vip'),
+    );
+    final store = HiveAppStore();
+    addTearDown(() async {
+      await tester.runAsync(() async {
+        await store.close();
+        if (directory != null && directory.existsSync()) {
+          directory.deleteSync(recursive: true);
+        }
+      });
+    });
+    final app = await tester.runAsync(() async {
+      await store.init(path: directory!.path);
+      final catalog = Catalog.parse(
+        await File('assets/tricks/catalog.json').readAsString(),
+      );
+      final app = AppController(store: store, catalog: catalog);
+      await app.boot();
+      expect(await app.signInAsGuest(), isNull);
+      return app;
+    });
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appProvider.overrideWith((ref) => app!)],
+        child: MaterialApp(
+          theme: buildTheme(Brightness.light),
+          home: Scaffold(
+            body: DrillBoard(
+              title: '速算训练',
+              onBack: () {},
+              prompt: '8 + 7',
+              value: '',
+              onKey: (_) {},
+              onReplace: (_) {},
+              onSubmit: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.bySemanticsLabel('切换到手写输入'));
+    await tester.pumpAndSettle();
+    expect(find.text('手写输入需要会员。升级会员后即可使用。'), findsOneWidget);
+    expect(find.text('会员升级'), findsOneWidget);
+    expect(find.byType(HandwritingPad), findsNothing);
+    expect(find.byType(Keypad), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    semantics.dispose();
+  });
+
+  testWidgets('a member can switch to handwriting', (tester) async {
+    addTearDown(() => answerByHandwriting = false);
+    answerByHandwriting = false;
+    final directory = await tester.runAsync(
+      () => Directory.systemTemp.createTemp('stepmath-hand-member'),
+    );
+    final store = HiveAppStore();
+    addTearDown(() async {
+      await tester.runAsync(() async {
+        await store.close();
+        if (directory != null && directory.existsSync()) {
+          directory.deleteSync(recursive: true);
+        }
+      });
+    });
+    final app = await tester.runAsync(() async {
+      await store.init(path: directory!.path);
+      final catalog = Catalog.parse(
+        await File('assets/tricks/catalog.json').readAsString(),
+      );
+      final app = AppController(store: store, catalog: catalog);
+      await app.boot();
+      expect(await app.signInAsGuest(), isNull);
+      app.settings = app.settings.copyWith(subscriptionActive: true);
+      return app;
+    });
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appProvider.overrideWith((ref) => app!)],
+        child: MaterialApp(
+          theme: buildTheme(Brightness.light),
+          home: Scaffold(
+            body: DrillBoard(
+              title: '速算训练',
+              onBack: () {},
+              prompt: '8 + 7',
+              value: '',
+              onKey: (_) {},
+              onReplace: (_) {},
+              onSubmit: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.bySemanticsLabel('切换到手写输入'));
+    await tester.pump();
+    expect(find.byType(HandwritingPad), findsOneWidget);
+    expect(find.text('手写输入需要会员。升级会员后即可使用。'), findsNothing);
+    semantics.dispose();
+  });
+
   testWidgets('the first problem already reserves the previous line', (
     tester,
   ) async {
@@ -1353,10 +1496,7 @@ void main() {
     final app = AppController(store: store, catalog: catalog);
     await app.boot();
     expect(await app.signInAsGuest(), isNull);
-    expect(
-      await app.createLearner(name: 'Ava', grade: '1'),
-      isNull,
-    );
+    expect(await app.createLearner(name: 'Ava', grade: '1'), isNull);
     final childId = app.learners.single.id;
     await app.signOut();
     expect(
@@ -1616,6 +1756,12 @@ void main() {
     expect(tester.widget<Text>(find.text('错题')).maxLines, 1);
     expect(tester.widget<Text>(find.text('批改')).maxLines, 1);
     expect(check.right - records.left, greaterThan(240));
+    await tester.tap(find.text('批改'));
+    await tester.pumpAndSettle();
+    expect(find.text('拍照批改需要会员。升级会员后即可使用。'), findsOneWidget);
+    expect(find.text('会员升级'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
     final recordsTap = tester.getSize(
       find.ancestor(of: find.text('记录'), matching: find.byType(InkWell)).first,
     );
@@ -1862,13 +2008,14 @@ void main() {
       expect(app.redirect('/sign-in'), isNull);
       expect(app.redirect('/terms'), isNull);
       expect(app.redirect('/settings/privacy'), isNull);
+      expect(app.redirect('/about'), isNull);
       expect(app.redirect('/settings'), '/child');
       await store.close();
       await directory.delete(recursive: true);
     },
   );
 
-  testWidgets('terms and privacy open the site pages', (tester) async {
+  testWidgets('terms, privacy, and about open the site pages', (tester) async {
     final router = GoRouter(
       initialLocation: '/settings',
       routes: [
@@ -1877,6 +2024,7 @@ void main() {
           path: '/settings/privacy',
           builder: (_, _) => const PrivacyPage(),
         ),
+        GoRoute(path: '/about', builder: (_, _) => const AboutPage()),
         GoRoute(path: '/sign-in', builder: (_, _) => const Text('sign-in')),
         GoRoute(path: '/settings', builder: (_, _) => const Text('settings')),
         GoRoute(path: '/prefs', builder: (_, _) => const Text('prefs')),
@@ -1903,12 +2051,22 @@ void main() {
     router.push('/settings/privacy');
     await tester.pumpAndSettle();
     expect(find.byType(PrivacyPage), findsOneWidget);
-    final origin = tester.getTopLeft(find.byType(PrivacyPage));
-    await tester.dragFrom(origin + const Offset(12, 180), const Offset(200, 0));
+    await tester.tap(find.byTooltip('返回'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text('settings'), findsOneWidget);
     expect(find.byType(PrivacyPage), findsNothing);
+
+    router.push('/about');
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(AboutPage), findsOneWidget);
+    expect(find.text('关于我们'), findsOneWidget);
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('settings'), findsOneWidget);
+    expect(find.byType(AboutPage), findsNothing);
   });
 
   test('finishing practice keeps the other children on screen', () async {
@@ -1920,7 +2078,14 @@ void main() {
     );
     final app = AppController(store: store, catalog: catalog);
     await app.boot();
-    expect(await app.signInAsGuest(), isNull);
+    expect(
+      await app.signInWithIdentity(
+        provider: 'google',
+        subject: 'google-keep',
+        name: 'Ada',
+      ),
+      isNull,
+    );
     for (final name in ['Ava', 'Ben', 'Cleo']) {
       expect(await app.createLearner(name: name, grade: '1'), isNull);
     }
@@ -1945,7 +2110,7 @@ void main() {
     await directory.delete(recursive: true);
   });
 
-  test('a guest keeps three children and Google keeps three', () async {
+  test('a guest keeps one child and Google keeps three', () async {
     final directory = await Directory.systemTemp.createTemp('stepmath-cap');
     final store = HiveAppStore();
     await store.init(path: directory.path);
@@ -1955,11 +2120,9 @@ void main() {
     final guest = AppController(store: store, catalog: catalog);
     await guest.boot();
     expect(await guest.signInAsGuest(), isNull);
-    for (final name in ['Ava', 'Ben', 'Cleo']) {
-      expect(await guest.createLearner(name: name, grade: '1'), isNull);
-    }
-    expect(await guest.createLearner(name: 'Dee', grade: '1'), isNotNull);
-    expect(guest.learners, hasLength(3));
+    expect(await guest.createLearner(name: 'Ava', grade: '1'), isNull);
+    expect(await guest.createLearner(name: 'Ben', grade: '1'), isNotNull);
+    expect(guest.learners, hasLength(1));
     await store.close();
     await directory.delete(recursive: true);
 
@@ -3686,6 +3849,47 @@ void main() {
     expect(lines[0].isCorrect, isTrue);
     expect(lines[1].correctAnswer, '24');
     expect(lines[2].isCorrect, isNull);
+    expect(lines[0].box, isNull);
+  });
+
+  test('Gemini grade JSON keeps each problem box on the photo', () {
+    const raw = '''
+{"items":[
+  {"originalQuestion":"8+7","studentAnswer":"15","correctAnswer":"15","isCorrect":true,"note":"","box":{"left":0.1,"top":0.2,"right":0.4,"bottom":0.3}},
+  {"originalQuestion":"6x4","studentAnswer":"22","correctAnswer":"24","isCorrect":false,"note":"","box":{"left":100,"top":400,"right":360,"bottom":520}}
+]}
+''';
+    final lines = parseGeminiGrade(raw);
+    expect(lines[0].box?.left, 0.1);
+    expect(lines[0].box?.bottom, 0.3);
+    expect(lines[1].box?.left, 0.1);
+    expect(lines[1].box?.top, 0.4);
+  });
+
+  test('a graded page draws a mark beside the problem box', () {
+    final page = img.Image(width: 200, height: 120);
+    img.fill(page, color: img.ColorRgb8(255, 255, 255));
+    final jpeg = Uint8List.fromList(img.encodeJpg(page, quality: 90));
+    final marked = markGradedPage(
+      MarkedPage(jpeg, const [
+        GradedLine(
+          originalQuestion: '8+7',
+          studentAnswer: '15',
+          correctAnswer: '15',
+          isCorrect: true,
+          note: '',
+          box: GradeBox(left: 0.1, top: 0.2, right: 0.4, bottom: 0.45),
+        ),
+      ]),
+    );
+    final decoded = img.decodeImage(marked);
+    expect(decoded, isNotNull);
+    var ink = 0;
+    for (final pixel in decoded!) {
+      if (pixel.r < 250 || pixel.g < 250 || pixel.b < 250) ink++;
+    }
+    expect(ink, greaterThan(20));
+    expect(marked, isNot(jpeg));
   });
 
   test('a learning report compares this week with last week', () {

@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 /// One line Gemini read from a homework photo.
 class GradedLine {
@@ -11,6 +13,7 @@ class GradedLine {
     required this.correctAnswer,
     required this.isCorrect,
     required this.note,
+    this.box,
   });
 
   final String originalQuestion;
@@ -20,14 +23,34 @@ class GradedLine {
   /// Null when the writing could not be read.
   final bool? isCorrect;
   final String note;
+
+  /// Where this problem sits on the straightened page, as fractions of the image.
+  final GradeBox? box;
+}
+
+/// Problem bounds on the graded photo. Each edge is a fraction from 0 to 1.
+class GradeBox {
+  const GradeBox({
+    required this.left,
+    required this.top,
+    required this.right,
+    required this.bottom,
+  });
+
+  final double left;
+  final double top;
+  final double right;
+  final double bottom;
 }
 
 /// Shown when the request cannot reach Gemini.
 const photoGradeNetworkMessage =
     'Network request failed, photo grading requires internet.';
 
-/// Gemini 2.5 Flash homework grading. The key is supplied at build time
-/// with `--dart-define=GEMINI_API_KEY=...` and is not stored in the app.
+/// Gemini 2.5 Flash homework grading.
+///
+/// A compile-time `--dart-define=GEMINI_API_KEY=...` still wins. Otherwise
+/// Android reads the key from `android/gemini.properties` at build time.
 class GeminiGradingService {
   GeminiGradingService({String? apiKey, HttpClient? client})
     : apiKey = apiKey ?? const String.fromEnvironment('GEMINI_API_KEY'),
@@ -37,9 +60,11 @@ class GeminiGradingService {
   final HttpClient _client;
 
   static const _model = 'gemini-2.5-flash';
+  static const _channel = MethodChannel('app.stepmath/gemini');
 
   Future<List<GradedLine>> grade(Uint8List jpeg) async {
-    if (apiKey.isEmpty) {
+    final key = await _resolvedKey();
+    if (key.isEmpty) {
       throw const GeminiGradeException(
         'Photo grading is not set up on this device.',
       );
@@ -47,7 +72,7 @@ class GeminiGradingService {
     Object? last;
     for (var attempt = 0; attempt < 3; attempt++) {
       try {
-        final text = await _request(jpeg);
+        final text = await _request(jpeg, key);
         return parseGeminiGrade(text);
       } on GeminiGradeException {
         rethrow;
@@ -72,10 +97,23 @@ class GeminiGradingService {
     throw const GeminiGradeException(photoGradeNetworkMessage);
   }
 
-  Future<String> _request(Uint8List jpeg) async {
+  Future<String> _resolvedKey() async {
+    if (apiKey.isNotEmpty) return apiKey;
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return '';
+    try {
+      final value = await _channel.invokeMethod<String>('apiKey');
+      return value?.trim() ?? '';
+    } on MissingPluginException {
+      return '';
+    } on PlatformException {
+      return '';
+    }
+  }
+
+  Future<String> _request(Uint8List jpeg, String key) async {
     final uri = Uri.parse(
       'https://generativelanguage.googleapis.com/v1beta/models/$_model:generateContent',
-    ).replace(queryParameters: {'key': apiKey});
+    ).replace(queryParameters: {'key': key});
     final body = jsonEncode({
       'contents': [
         {
@@ -143,11 +181,14 @@ You grade one photo of an elementary-school mental-math worksheet.
 Read each problem and the student's handwritten answer separately.
 Reply with JSON only. Do not use markdown. Do not add any other text.
 Use exactly this shape:
-{"items":[{"originalQuestion":"","studentAnswer":"","correctAnswer":"","isCorrect":true,"note":""}]}
+{"items":[{"originalQuestion":"","studentAnswer":"","correctAnswer":"","isCorrect":true,"note":"","box":{"left":0,"top":0,"right":0,"bottom":0}}]}
 isCorrect must be true, false, or "unknown".
 Use "unknown" when the handwriting cannot be read or is heavily crossed out.
 correctAnswer is the right result of originalQuestion.
 Leave studentAnswer empty when no answer was written.
+box is the problem and the student's answer on this photo.
+left, top, right, and bottom are fractions of the image width and height, from 0 to 1.
+The box must touch that one problem and its answer, and must not cover a neighboring problem.
 ''';
 
 /// Reads the JSON Gemini was asked to return, including a fenced copy.
@@ -177,6 +218,7 @@ List<GradedLine> parseGeminiGrade(String raw) {
           correctAnswer: '${item['correctAnswer'] ?? ''}'.trim(),
           isCorrect: _correct(item['isCorrect']),
           note: '${item['note'] ?? ''}'.trim(),
+          box: _box(item['box']),
         ),
   ].where((line) => line.originalQuestion.isNotEmpty).toList();
 }
@@ -187,4 +229,35 @@ bool? _correct(Object? value) {
   if (text == 'true') return true;
   if (text == 'false') return false;
   return null;
+}
+
+GradeBox? _box(Object? raw) {
+  if (raw is! Map) return null;
+  final left = _edge(raw['left']);
+  final top = _edge(raw['top']);
+  final right = _edge(raw['right']);
+  final bottom = _edge(raw['bottom']);
+  if (left == null || top == null || right == null || bottom == null) {
+    return null;
+  }
+  var edges = [left, top, right, bottom];
+  final peak = edges.reduce((a, b) => a > b ? a : b);
+  if (peak > 1 && peak <= 100) {
+    edges = [for (final edge in edges) edge / 100];
+  } else if (peak > 100 && peak <= 1000) {
+    edges = [for (final edge in edges) edge / 1000];
+  }
+  final box = GradeBox(
+    left: edges[0].clamp(0.0, 1.0),
+    top: edges[1].clamp(0.0, 1.0),
+    right: edges[2].clamp(0.0, 1.0),
+    bottom: edges[3].clamp(0.0, 1.0),
+  );
+  if (box.right - box.left < 0.01 || box.bottom - box.top < 0.01) return null;
+  return box;
+}
+
+double? _edge(Object? value) {
+  if (value is num) return value.toDouble();
+  return double.tryParse('$value');
 }

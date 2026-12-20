@@ -58,6 +58,8 @@
 	<string>Sumlet uses the camera for a profile photo or a math page. A profile photo stays on this device. Photo check sends the page to Google only after a parent agrees.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Sumlet uses a photo for a profile picture or a math page. A profile photo stays on this device. Photo check sends the page to Google only after a parent agrees.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Sumlet saves a graded homework photo to the album when a parent taps save.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

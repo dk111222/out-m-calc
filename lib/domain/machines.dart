@@ -787,11 +787,11 @@ List<Problem> retargetDigitTail(
       (view.recordType.isEmpty && isDailyPractice(view.config, view.grade));
   final items = [...view.items];
   final used = <String>{};
-  final seen = <String>{};
+  final seen = RoundQuestions();
   for (var i = 0; i < items.length; i++) {
     final replacing = i >= start && (!daily || _plainSpeed(items[i]));
     if (replacing) continue;
-    seen.add(shownQuestion(items[i]));
+    seen.take(items[i]);
     final key = plainDigitKey(items[i].prompt);
     if (key != null) used.add(key);
   }
@@ -810,7 +810,7 @@ List<Problem> retargetDigitTail(
         operation: operation,
       );
       if (used.length == before) break;
-      if (seen.add(shownQuestion(problem))) {
+      if (seen.take(problem)) {
         picked = problem;
         break;
       }
@@ -934,9 +934,10 @@ SpeedEffect speedReveal(SpeedView view, Random rng) {
   var next = view.copy(locked: false, clearMark: true);
   if (next.current == null && next.config.limitMode == 'time') {
     final used = <String>{};
-    final seen = <String>{
-      for (final item in next.items) shownQuestion(item),
-    };
+    final seen = RoundQuestions();
+    for (final item in next.items) {
+      seen.take(item);
+    }
     for (final item in next.items) {
       final key = plainDigitKey(item.prompt);
       if (key != null) used.add(key);
@@ -955,7 +956,7 @@ SpeedEffect speedReveal(SpeedView view, Random rng) {
         used: drill ? used : null,
       );
       if (drill && used.length == before) break;
-      if (seen.add(shownQuestion(problem))) more.add(problem);
+      if (seen.take(problem)) more.add(problem);
     }
     if (more.isNotEmpty) next = next.copy(items: [...next.items, ...more]);
   }

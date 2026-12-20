@@ -7,7 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:printing/printing.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 import '../app/platform_auth.dart';
 import '../app/providers.dart';
@@ -20,6 +20,7 @@ import '../domain/engine.dart';
 import '../export/pdfs.dart';
 import '../ui/avatars.dart';
 import 'me_page.dart';
+import '../ui/membership.dart';
 import '../ui/gates.dart';
 import '../ui/kit.dart';
 
@@ -133,7 +134,7 @@ class ErrorTrainingGate extends ConsumerWidget {
           const SizedBox(height: AppSpace.s16),
           AppButton(
             label: t.subscribe,
-            onPressed: () => context.push('/subscribe'),
+            onPressed: () => openMembership(context, app.settings),
           ),
         ],
       );
@@ -468,7 +469,7 @@ class SettingsPage extends ConsumerWidget {
                 title: Text(
                   settings.subscriptionActive ? t.subscriptionOn : t.subscribe,
                 ),
-                onTap: () => context.push('/subscribe'),
+                onTap: () => openMembership(context, settings),
               ),
             ],
             const SizedBox(height: AppSpace.s16),
@@ -697,6 +698,20 @@ class _DefaultAvatar extends StatelessWidget {
   }
 }
 
+class AboutPage extends StatelessWidget {
+  const AboutPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return _PolicyWebPage(
+      title: Copy.of(context).aboutUs,
+      url: 'https://sumlet.tv95271.top/',
+      fallback: '/prefs',
+      javascript: true,
+    );
+  }
+}
+
 class TermsPage extends StatelessWidget {
   const TermsPage({super.key});
 
@@ -733,31 +748,69 @@ class PrivacyPage extends StatelessWidget {
   }
 }
 
-/// Opens the hosted policy in the system browser. Keeps the WebView SDK out
-/// of the install so release packages stay smaller.
+/// Loads the hosted policy inside the app. Widget tests have no WebView.
 class _PolicyWebPage extends StatefulWidget {
   const _PolicyWebPage({
     required this.title,
     required this.url,
     required this.fallback,
+    this.javascript = false,
   });
 
   final String title;
   final String url;
   final String fallback;
+  final bool javascript;
 
   @override
   State<_PolicyWebPage> createState() => _PolicyWebPageState();
 }
 
 class _PolicyWebPageState extends State<_PolicyWebPage> {
-  var _opening = false;
+  WebViewController? _controller;
+  var _loading = true;
   String? _error;
+
+  bool get _embedWebView => !Platform.environment.containsKey('FLUTTER_TEST');
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _open());
+    if (!_embedWebView) {
+      _loading = false;
+      return;
+    }
+    final controller = WebViewController()
+      ..setJavaScriptMode(
+        widget.javascript
+            ? JavaScriptMode.unrestricted
+            : JavaScriptMode.disabled,
+      )
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onPageStarted: (_) {
+            if (!mounted) return;
+            setState(() {
+              _loading = true;
+              _error = null;
+            });
+          },
+          onPageFinished: (_) {
+            if (!mounted) return;
+            setState(() => _loading = false);
+          },
+          onWebResourceError: (error) {
+            if (!mounted) return;
+            if (error.isForMainFrame == false) return;
+            setState(() {
+              _loading = false;
+              _error = Copy.of(context).signInNetwork;
+            });
+          },
+        ),
+      )
+      ..loadRequest(Uri.parse(widget.url));
+    _controller = controller;
   }
 
   void _close() {
@@ -769,62 +822,47 @@ class _PolicyWebPageState extends State<_PolicyWebPage> {
     context.go(widget.fallback);
   }
 
-  Future<void> _open() async {
-    if (_opening) return;
+  void _reload() {
     setState(() {
-      _opening = true;
+      _loading = true;
       _error = null;
     });
-    final uri = Uri.parse(widget.url);
-    try {
-      final opened = await launchUrl(uri, mode: LaunchMode.inAppBrowserView) ||
-          await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (!mounted) return;
-      if (opened) {
-        _close();
-        return;
-      }
-      setState(() {
-        _opening = false;
-        _error = Copy.of(context).signInNetwork;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _opening = false;
-        _error = Copy.of(context).signInNetwork;
-      });
-    }
+    _controller?.reload();
   }
 
   @override
   Widget build(BuildContext context) {
     final t = Copy.of(context);
+    final controller = _controller;
     return PageFrame(
       title: widget.title,
+      showTitle: true,
+      scroll: false,
+      padding: EdgeInsets.zero,
       leading: IconButton(
         tooltip: t.back,
         onPressed: _close,
         icon: const Icon(Icons.arrow_back),
       ),
       body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            t.pick(
-              '完整条款在浏览器中打开。',
-              'The full document opens in the browser.',
-            ),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: AppSpace.s12),
-            Text(_error!),
-          ],
-          const SizedBox(height: AppSpace.s16),
-          AppButton(
-            label: t.pick('打开', 'Open'),
-            busy: _opening,
-            onPressed: _opening ? null : _open,
+          if (_loading) const LinearProgressIndicator(minHeight: 2),
+          Expanded(
+            child: _error != null
+                ? Padding(
+                    padding: const EdgeInsets.all(AppSpace.s16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(_error!),
+                        const SizedBox(height: AppSpace.s16),
+                        AppButton(label: t.tryAgain, onPressed: _reload),
+                      ],
+                    ),
+                  )
+                : controller == null
+                ? const SizedBox.expand()
+                : WebViewWidget(controller: controller),
           ),
         ],
       ),
@@ -1094,12 +1132,12 @@ class _WorksheetPageState extends ConsumerState<WorksheetPage> {
   List<Problem> _twenty(String trickId) {
     final rng = Random();
     final problems = <Problem>[];
-    final seen = <String>{};
+    final seen = RoundQuestions();
     var guard = 0;
     while (problems.length < 20 && guard < 80) {
       guard += 1;
       final problem = generateTrick(trickId, standard: true, rng: rng);
-      if (seen.add(shownQuestion(problem))) problems.add(problem);
+      if (seen.take(problem)) problems.add(problem);
     }
     return problems;
   }

@@ -160,11 +160,15 @@ class _LearnerFormPageState extends ConsumerState<LearnerFormPage> {
               onPressed: _grade == null || _busy
                   ? null
                   : () async {
+                      final router = GoRouter.of(context);
+                      final addingGuest =
+                          widget.guest && widget.learnerId == null;
+                      final adding = widget.learnerId == null;
                       setState(() {
                         _busy = true;
                         _error = null;
                       });
-                      final error = widget.learnerId == null
+                      final error = adding
                           ? await app.createLearner(
                               name: _name.text,
                               grade: _grade!,
@@ -177,23 +181,24 @@ class _LearnerFormPageState extends ConsumerState<LearnerFormPage> {
                               grade: _grade!,
                               avatar: avatar,
                             );
-                      if (!mounted) return;
                       if (error != null) {
-                        setState(() {
-                          _busy = false;
-                          _error = error;
-                        });
+                        if (mounted) {
+                          setState(() {
+                            _busy = false;
+                            _error = error;
+                          });
+                        }
                         return;
                       }
                       _committed = true;
                       _forgetPhoto(_originalAvatar, keep: avatar);
-                      if (!context.mounted) return;
-                      if (widget.guest && widget.learnerId == null) {
+                      if (addingGuest) {
                         await app.enterChild(app.activeLearnerId!);
-                        if (!context.mounted) return;
-                        context.go('/child');
+                        router.go('/child');
+                      } else if (adding) {
+                        router.go('/prefs');
                       } else {
-                        _leavePrevious();
+                        _leaveWith(router);
                       }
                     },
             ),
@@ -386,11 +391,17 @@ class _LearnerFormPageState extends ConsumerState<LearnerFormPage> {
 
   void _leavePrevious() {
     if (!mounted) return;
-    if (context.canPop()) {
-      context.pop();
+    _leaveWith(GoRouter.of(context));
+  }
+
+  /// [createLearner] notifies the router. The form State can unmount
+  /// before this runs, so leave through the captured [router].
+  void _leaveWith(GoRouter router) {
+    if (router.canPop()) {
+      router.pop();
       return;
     }
-    context.go('/prefs');
+    router.go('/prefs');
   }
 }
 

@@ -212,6 +212,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('保存'));
     await settle(tester);
+    expect(find.byType(LearnerFormPage), findsNothing);
     expect(find.text('Léa 数学🎒'), findsWidgets);
   });
 

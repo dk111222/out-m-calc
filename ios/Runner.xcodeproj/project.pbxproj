@@ -15,6 +15,7 @@
 		A1C0FFEE2F4A63A400263BE6 /* MyCertificate.c in Sources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE2F4A63A400263BE5 /* MyCertificate.c */; };
 		C0FFEE4D2F4A63A40026AA03 /* HandwritingInk in Frameworks */ = {isa = PBXBuildFile; productRef = C0FFEE4D2F4A63A40026AA02 /* HandwritingInk */; };
 		C0FFEE4D2F4A63A40026AA05 /* HandwritingBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE4D2F4A63A40026AA04 /* HandwritingBridge.swift */; };
+		C0FFEE4D2F4A63A40026AA0A /* PhotoAlbum.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0FFEE4D2F4A63A40026AA09 /* PhotoAlbum.swift */; };
 		C0FFEE4D2F4A63A40026AA08 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = C0FFEE4D2F4A63A40026AA07 /* PrivacyInfo.xcprivacy */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
@@ -66,6 +67,7 @@
 		A1C0FFEE2F4A63A400263BE5 /* MyCertificate.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = MyCertificate.c; sourceTree = "<group>"; };
 		A1C0FFEE2F4A63A400263BE7 /* MyCertificate.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MyCertificate.h; sourceTree = "<group>"; };
 		C0FFEE4D2F4A63A40026AA04 /* HandwritingBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandwritingBridge.swift; sourceTree = "<group>"; };
+		C0FFEE4D2F4A63A40026AA09 /* PhotoAlbum.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoAlbum.swift; sourceTree = "<group>"; };
 		C0FFEE4D2F4A63A40026AA07 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -136,6 +138,7 @@
 				A1C0FFEE2F4A63A400263BE5 /* MyCertificate.c */,
 				A1C0FFEE2F4A63A400263BE7 /* MyCertificate.h */,
 				C0FFEE4D2F4A63A40026AA04 /* HandwritingBridge.swift */,
+				C0FFEE4D2F4A63A40026AA09 /* PhotoAlbum.swift */,
 				C0FFEE4D2F4A63A40026AA07 /* PrivacyInfo.xcprivacy */,
 			);
 			path = Runner;
@@ -318,6 +321,7 @@
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 				A1C0FFEE2F4A63A400263BE6 /* MyCertificate.c in Sources */,
 				C0FFEE4D2F4A63A40026AA05 /* HandwritingBridge.swift in Sources */,
+				C0FFEE4D2F4A63A40026AA0A /* PhotoAlbum.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

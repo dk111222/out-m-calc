@@ -98,6 +98,9 @@ class AppController extends ChangeNotifier {
 
   bool get playBilling => playBillingSupported;
 
+  /// Photo grading and handwriting stay closed until this Play subscription is active.
+  bool get vipOpen => settings.subscriptionActive;
+
   bool get errorTrainingOpen => errorTrainingAllowed(
     signedIn: settings.signedIn,
     subscribed: settings.subscriptionActive,

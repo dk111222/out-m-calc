@@ -1,15 +1,38 @@
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.util.Properties
 
 plugins {
     id("com.android.application")
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val geminiApiKey = run {
+    val file = rootProject.file("gemini.properties")
+    if (!file.exists()) {
+        ""
+    } else {
+        val properties = Properties()
+        file.inputStream().use { properties.load(it) }
+        properties.getProperty("apiKey", "").trim()
+    }
+}
+
+fun javaStringLiteral(value: String): String {
+    val escaped = value
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+        .replace("$", "\\$")
+    return "\"$escaped\""
+}
+
 android {
     namespace = "com.ga.math"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
+    buildFeatures {
+        buildConfig = true
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -25,6 +48,7 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        buildConfigField("String", "GEMINI_API_KEY", javaStringLiteral(geminiApiKey))
         // Phone installs are arm64. Dropping x86 and 32-bit ARM removes about
         // 80MB of MyScript / Flutter native libs from the App Bundle. Math
         // recognition also needs libMyScriptMLOrt, which MyScript ships only

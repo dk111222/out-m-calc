@@ -18,6 +18,7 @@ import '../ui/gates.dart';
 import '../ui/kit.dart';
 import '../ui/platform_prompt.dart';
 import 'avatar_crop_page.dart';
+import '../ui/membership.dart';
 
 /// The parent tab.
 ///
@@ -364,16 +365,14 @@ class SettingList extends ConsumerWidget {
       _SettingRow(
         icon: Icons.person_outline,
         label: signedIn ? null : t.notSignedInTitle,
-        title: signedIn
-            ? _AccountTitle(name: _accountName(settings, t))
-            : null,
+        title: signedIn ? _AccountTitle(name: _accountName(settings, t)) : null,
         onTap: () => context.go(signedIn ? '/account' : '/sign-in'),
       ),
       if (app.playBilling)
         _SettingRow(
           icon: Icons.card_membership_outlined,
           label: settings.subscriptionActive ? t.subscriptionOn : t.subscribe,
-          onTap: () => context.push('/subscribe'),
+          onTap: () => openMembership(context, settings),
         ),
       _SettingRow(
         icon: Icons.delete_outline,
@@ -407,7 +406,7 @@ class SettingList extends ConsumerWidget {
       _SettingRow(
         icon: Icons.info_outline,
         label: t.aboutUs,
-        onTap: () => context.go('/about'),
+        onTap: () => context.push('/about'),
       ),
     ];
     return Material(
@@ -716,33 +715,6 @@ class _FeedbackPageState extends ConsumerState<FeedbackPage> {
                 ),
               ],
             ),
-    );
-  }
-}
-
-class AboutPage extends StatelessWidget {
-  const AboutPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Copy.of(context);
-    return PageFrame(
-      title: t.aboutUs,
-      leading: IconButton(
-        tooltip: t.back,
-        onPressed: () => context.go('/prefs'),
-        icon: const Icon(Icons.arrow_back),
-      ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Sumlet', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: AppSpace.s8),
-          const Text('0.6.0'),
-          const SizedBox(height: AppSpace.s16),
-          Text(t.aboutBody),
-        ],
-      ),
     );
   }
 }

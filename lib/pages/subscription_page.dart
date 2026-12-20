@@ -59,6 +59,18 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
       ),
       body: app.childMode
           ? _ParentGate(onOpen: _leaveChild)
+          : app.settings.accountProvider == 'guest'
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(t.subscribeNeedAccount),
+                const SizedBox(height: AppSpace.s16),
+                AppButton(
+                  label: t.signIn,
+                  onPressed: () => context.go('/account'),
+                ),
+              ],
+            )
           : LayoutBuilder(
               builder: (context, constraints) {
                 return Align(

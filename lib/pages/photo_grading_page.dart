@@ -10,12 +10,15 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../app/gemini_grading_service.dart';
+import '../app/photo_album.dart';
 import '../app/providers.dart';
 import '../app/theme.dart';
+import '../domain/grade_marks.dart';
 import '../domain/page_rectify.dart';
 import '../domain/training_record.dart';
 import '../l10n/copy.dart';
 import '../ui/kit.dart';
+import '../ui/membership.dart';
 import '../ui/platform_prompt.dart';
 
 const _correctInk = Color(0xFF2C6B48);
@@ -40,6 +43,7 @@ class _PhotoGradingPageState extends ConsumerState<PhotoGradingPage> {
   Uint8List? _gradedJpeg;
   var _busy = false;
   var _saved = false;
+  var _membershipAsked = false;
   int _elapsedMs = 0;
 
   /// Document corners as fractions of the photo, TL TR BR BL.
@@ -106,10 +110,13 @@ class _PhotoGradingPageState extends ConsumerState<PhotoGradingPage> {
         ]),
       );
       final lines = await (widget.grader ?? GeminiGradingService()).grade(jpeg);
+      final marked = lines.isEmpty
+          ? jpeg
+          : await compute(markGradedPage, MarkedPage(jpeg, lines));
       watch.stop();
       if (!mounted) return;
       setState(() {
-        _gradedJpeg = jpeg;
+        _gradedJpeg = marked;
         _lines = lines;
         _elapsedMs = watch.elapsedMilliseconds;
         _busy = false;
@@ -191,15 +198,55 @@ class _PhotoGradingPageState extends ConsumerState<PhotoGradingPage> {
           ),
       ],
     );
+    var albumSaved = false;
+    final marked = _gradedJpeg;
+    if (marked != null) {
+      try {
+        await saveGradedPhoto(
+          marked,
+          name: 'sumlet-grade-${DateTime.now().millisecondsSinceEpoch}.jpg',
+        );
+        albumSaved = true;
+      } catch (_) {
+        albumSaved = false;
+      }
+    }
     if (!mounted) return;
     setState(() => _saved = true);
-    showPlatformMessage(context, Copy.of(context).photoSaved);
+    final words = Copy.of(context);
+    showPlatformMessage(
+      context,
+      albumSaved ? words.photoSaved : words.photoAlbumFailed,
+    );
     context.go('/child');
   }
 
   @override
   Widget build(BuildContext context) {
     final t = Copy.of(context);
+    if (!ref.watch(appProvider).vipOpen) {
+      if (!_membershipAsked) {
+        _membershipAsked = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          if (!mounted) return;
+          await promptMembershipUpgrade(
+            this.context,
+            Copy.of(this.context).photoNeedsMembership,
+          );
+          if (!mounted) return;
+          this.context.go('/child');
+        });
+      }
+      return PageFrame(
+        title: t.photoGradeTitle,
+        leading: IconButton(
+          tooltip: t.back,
+          onPressed: () => context.go('/child'),
+          icon: const Icon(Icons.arrow_back),
+        ),
+        body: const SizedBox.shrink(),
+      );
+    }
     final photo = _gradedJpeg ?? _photo;
     final usable = _lines.where((line) => line.isCorrect != null).length;
     return PageFrame(
@@ -427,40 +474,7 @@ class _ResultView extends StatelessWidget {
         Expanded(
           child: ClipRRect(
             borderRadius: BorderRadius.circular(AppSpace.rMd),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Image.memory(bytes, fit: BoxFit.contain),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        for (final line in lines)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            child: Icon(
-                              line.isCorrect == null
-                                  ? Icons.help_outline
-                                  : line.isCorrect!
-                                  ? Icons.check_rounded
-                                  : Icons.close_rounded,
-                              color: line.isCorrect == null
-                                  ? colors.textMuted
-                                  : line.isCorrect!
-                                  ? _correctInk
-                                  : _wrongInk,
-                              size: 28,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            child: Image.memory(bytes, fit: BoxFit.contain),
           ),
         ),
         const SizedBox(height: 8),

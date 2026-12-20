@@ -52,6 +52,7 @@ dependencies:
   in_app_purchase: ^3.3.2
   url_launcher: ^6.3.3
   in_app_purchase_android: ^0.5.5
+  webview_flutter: ^4.14.1
 
 dev_dependencies:
   flutter_test:

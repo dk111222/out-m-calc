@@ -2066,18 +2066,46 @@ int _dollars(Random rng, bool standard, {required int rate}) {
 String shownQuestion(Problem problem) =>
     problem.prompt.replaceAll(RegExp(r'\s+'), ' ').trim();
 
+final _plainDivision = RegExp(r'^(\d+(?:\.\d+)?)\s*÷\s*(\d+(?:\.\d+)?)$');
+
+/// True when a division asks for a number divided by itself, such as 12 ÷ 12.
+bool dividendMatchesDivisor(String prompt) {
+  final match = _plainDivision.firstMatch(prompt.trim());
+  if (match == null) return false;
+  return match.group(1) == match.group(2);
+}
+
+/// Questions already used in one practice round.
+class RoundQuestions {
+  final Set<String> prompts = {};
+  var equalDivision = false;
+
+  /// Keeps the question when it is new. A second n ÷ n is refused.
+  bool take(Problem problem) {
+    final question = shownQuestion(problem);
+    if (!prompts.add(question)) return false;
+    if (!dividendMatchesDivisor(question)) return true;
+    if (equalDivision) {
+      prompts.remove(question);
+      return false;
+    }
+    equalDivision = true;
+    return true;
+  }
+}
+
 /// Draws until the question is new in this round. Returns null when the
 /// pool has no unused question left.
-Problem? drawUnique(Set<String> seen, Problem Function() build) {
+Problem? drawUnique(RoundQuestions seen, Problem Function() build) {
   for (var i = 0; i < 80; i++) {
     final problem = build();
-    if (seen.add(shownQuestion(problem))) return problem;
+    if (seen.take(problem)) return problem;
   }
   return null;
 }
 
 List<Problem> _uniqueRound(List<Problem Function()> slots) {
-  final seen = <String>{};
+  final seen = RoundQuestions();
   final items = <Problem>[];
   for (final slot in slots) {
     final problem = drawUnique(seen, slot);
@@ -2092,11 +2120,11 @@ List<Problem> buildLearnRound({
   required List<Problem> reviews,
   required Random rng,
 }) {
-  final seen = <String>{};
+  final seen = RoundQuestions();
   final reviewItems = <Problem>[];
   for (final review in reviews) {
     if (reviewItems.length == 5) break;
-    if (seen.add(shownQuestion(review))) reviewItems.add(review);
+    if (seen.take(review)) reviewItems.add(review);
   }
   final fresh = <Problem>[];
   var guard = 0;
@@ -2109,7 +2137,7 @@ List<Problem> buildLearnRound({
       rng: rng,
       guided: guided,
     );
-    if (seen.add(shownQuestion(problem))) fresh.add(problem);
+    if (seen.take(problem)) fresh.add(problem);
   }
   return [...reviewItems, ...fresh];
 }
@@ -2223,8 +2251,11 @@ Problem _speedDivFromDigits(SpeedConfig config, Random rng) {
   final maxProduct = pow(10, hi).toInt() - 1;
   final minProduct = lo <= 1 ? divisor : pow(10, lo - 1).toInt();
   var maxQuotient = max(1, maxProduct ~/ divisor);
-  var minQuotient = max(1, (minProduct + divisor - 1) ~/ divisor);
-  if (minQuotient > maxQuotient) minQuotient = maxQuotient;
+  // Quotient 1 makes the dividend equal the divisor. Prefer a real split.
+  var minQuotient = max(2, (minProduct + divisor - 1) ~/ divisor);
+  if (minQuotient > maxQuotient) {
+    minQuotient = maxQuotient;
+  }
   final quotient = minQuotient + rng.nextInt(maxQuotient - minQuotient + 1);
   return speedDiv(divisor * quotient, divisor);
 }
@@ -2431,13 +2462,16 @@ Problem _speedDiv(SpeedConfig config, String grade, Random rng) {
     return _speedDivFromDigits(config, rng);
   }
   if (canonicalGrade(grade) == '4' || config.digitMax >= 2) {
-    final divisor = 2 + rng.nextInt(8);
-    final quotient = 2 + rng.nextInt(10);
-    final dividend = divisor * quotient;
-    if (dividend <= 99) return speedDiv(dividend, divisor);
+    for (var attempt = 0; attempt < 24; attempt++) {
+      final divisor = 2 + rng.nextInt(8);
+      final quotient = 2 + rng.nextInt(10);
+      final dividend = divisor * quotient;
+      if (dividend <= 99) return speedDiv(dividend, divisor);
+    }
   }
   final divisor = 1 + rng.nextInt(10);
-  final quotient = rng.nextInt(11);
+  // Quotient 0 or 1 makes 0 ÷ n or n ÷ n. Keep those out of a speed round.
+  final quotient = 2 + rng.nextInt(9);
   return speedDiv(divisor * quotient, divisor);
 }
 
@@ -2455,7 +2489,7 @@ List<Problem> buildSpeedQueue(
     ]);
   }
   final used = <String>{};
-  final seen = <String>{};
+  final seen = RoundQuestions();
   final items = <Problem>[];
   var guard = 0;
   while (items.length < count && guard < count + 40) {
@@ -2469,7 +2503,7 @@ List<Problem> buildSpeedQueue(
       used: used,
     );
     if (used.length == before) break;
-    if (seen.add(shownQuestion(problem))) items.add(problem);
+    if (seen.take(problem)) items.add(problem);
   }
   if (count > 0 && items.length * 10 < count * 8) {
     developer.log(

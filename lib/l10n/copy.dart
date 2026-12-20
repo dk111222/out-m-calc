@@ -390,7 +390,7 @@ class Copy {
 
   String learnerLimitMessage(String? provider) {
     if (provider == 'guest') {
-      return pick('游客账号最多添加3名孩子', 'A guest account can add up to 3 children.');
+      return pick('游客账号最多添加1名孩子', 'A guest account can add 1 child.');
     }
     return pick('已达到孩子数量上限（最多3名）', 'This account can add up to 3 children.');
   }
@@ -515,6 +515,15 @@ class Copy {
     'Wrong-problem practice needs a Google Play subscription. Daily practice stays free.',
   );
   String get subscribe => pick('会员升级', 'Upgrade membership');
+  String get photoNeedsMembership => pick(
+    '拍照批改需要会员。升级会员后即可使用。',
+    'Photo grading needs a membership. Upgrade to use it.',
+  );
+  String get handwritingNeedsMembership => pick(
+    '手写输入需要会员。升级会员后即可使用。',
+    'Handwriting needs a membership. Upgrade to use it.',
+  );
+  String get subscribeNeedAccount => pick('请先登录账号', 'Sign in to an account first.');
   String get subscriptionTitle => pick('会员升级', 'Upgrade membership');
   String get subscriptionBody => pick(
     '升级会员后，可解锁拍照批改、手写输入等功能。',
@@ -645,8 +654,14 @@ class Copy {
     '这页没有认出题目。换一张更清楚的照片。',
     'No problems were found on this page. Try a clearer photo.',
   );
-  String get photoSaved =>
-      pick('已保存。错题在错题本里。', 'Saved. Missed problems are in the mistake book.');
+  String get photoSaved => pick(
+    '批改照片已存入相册。错题在错题本里。',
+    'The graded photo is in the album. Missed problems are in the mistake book.',
+  );
+  String get photoAlbumFailed => pick(
+    '练习和错题已保存，照片没能写入相册。',
+    'The practice and missed problems were saved. The photo could not be added to the album.',
+  );
   String get couldNotReadLine => pick('没看清', 'Could not read');
   String get lineCorrect => pick('正确', 'Correct');
   String get lineNotCorrect => pick('不正确', 'Not correct');
