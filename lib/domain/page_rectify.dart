@@ -11,6 +11,14 @@ class PageWarp {
   final List<double> corners;
 }
 
+/// Applies the camera's orientation tag so the page is stored upright.
+Uint8List uprightHomeworkPhoto(Uint8List bytes) {
+  final source = img.decodeImage(bytes);
+  if (source == null) return bytes;
+  final oriented = img.bakeOrientation(source);
+  return Uint8List.fromList(img.encodeJpg(oriented, quality: 90));
+}
+
 /// Straightens a photographed page and returns a smaller jpeg.
 ///
 /// The four corners are the document, not the photo edges. Output stays

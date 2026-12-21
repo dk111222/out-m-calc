@@ -460,7 +460,11 @@ void main() {
         '3',
         Random(seed),
       );
-      expect(equalDivisions(facts), 0, reason: facts.map((e) => e.prompt).join(', '));
+      expect(
+        equalDivisions(facts),
+        0,
+        reason: facts.map((e) => e.prompt).join(', '),
+      );
       final wide = buildSpeedQueue(
         speedDefault('4').copyWith(operation: 'division', limitValue: 20),
         '4',
@@ -1709,12 +1713,23 @@ void main() {
       expect(await app.createLearner(name: '小米', grade: '1'), isNull);
       return app;
     });
+    final router = GoRouter(
+      routes: [
+        GoRoute(path: '/', builder: (_, _) => const ChildHomePage()),
+        GoRoute(
+          path: '/photo-grade/:learnerId',
+          builder: (_, state) =>
+              Text('photo ${state.pathParameters['learnerId']}'),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [appProvider.overrideWith((ref) => app!)],
-        child: MaterialApp(
+        child: MaterialApp.router(
           theme: buildTheme(Brightness.light),
-          home: const ChildHomePage(),
+          routerConfig: router,
         ),
       ),
     );
@@ -1758,9 +1773,9 @@ void main() {
     expect(check.right - records.left, greaterThan(240));
     await tester.tap(find.text('批改'));
     await tester.pumpAndSettle();
-    expect(find.text('拍照批改需要会员。升级会员后即可使用。'), findsOneWidget);
-    expect(find.text('会员升级'), findsOneWidget);
-    await tester.tap(find.text('取消'));
+    expect(find.text('拍照批改需要会员。升级会员后即可使用。'), findsNothing);
+    expect(find.text('photo ${app!.learners.single.id}'), findsOneWidget);
+    router.pop();
     await tester.pumpAndSettle();
     final recordsTap = tester.getSize(
       find.ancestor(of: find.text('记录'), matching: find.byType(InkWell)).first,
@@ -3866,6 +3881,101 @@ void main() {
     expect(lines[1].box?.top, 0.4);
   });
 
+  test('Gemini grade JSON reads a box_2d when box is missing', () {
+    const raw = '''
+{"items":[
+  {"originalQuestion":"7x8","studentAnswer":"48","correctAnswer":"56","isCorrect":false,"note":"","box_2d":[120,80,280,520]}
+]}
+''';
+    final lines = parseGeminiGrade(raw);
+    expect(lines.single.box?.top, 0.12);
+    expect(lines.single.box?.left, 0.08);
+    expect(lines.single.box?.bottom, 0.28);
+    expect(lines.single.box?.right, 0.52);
+  });
+
+  test(
+    'Gemini grade JSON keeps a box that mixes fractions and 0-1000 edges',
+    () {
+      const raw = '''
+{"items":[
+  {"originalQuestion":"7x8","studentAnswer":"48","correctAnswer":"56","isCorrect":"false","note":"","box":{"left":0.638,"top":46,"right":0.902,"bottom":481}}
+]}
+''';
+      final lines = parseGeminiGrade(raw);
+      expect(lines.single.box?.left, 0.638);
+      expect(lines.single.box?.top, 0.046);
+      expect(lines.single.box?.right, 0.902);
+      expect(lines.single.box?.bottom, 0.481);
+    },
+  );
+
+  test('Gemini grade JSON keeps the handwritten answer box', () {
+    const raw = '''
+{"items":[
+  {"originalQuestion":"7x8","studentAnswer":"48","correctAnswer":"56","isCorrect":"false","note":"","box":{"left":0.08,"top":0.10,"right":0.44,"bottom":0.22},"answerBox":{"left":0.30,"top":0.10,"right":0.44,"bottom":0.22}}
+]}
+''';
+    final lines = parseGeminiGrade(raw);
+    expect(lines.single.answerBox?.left, 0.30);
+    expect(lines.single.answerBox?.right, 0.44);
+  });
+
+  test('photo grade caption keeps the printed operators', () {
+    expect(
+      photoGradeCaption(
+        const GradedLine(
+          originalQuestion: '7x8',
+          studentAnswer: '48',
+          correctAnswer: '56',
+          isCorrect: false,
+          note: '',
+        ),
+      ),
+      '7x8 = 48',
+    );
+    expect(
+      photoGradeCaption(
+        const GradedLine(
+          originalQuestion: '14÷2=',
+          studentAnswer: '7',
+          correctAnswer: '7',
+          isCorrect: true,
+          note: '',
+        ),
+      ),
+      '14÷2 = 7',
+    );
+    expect(
+      photoGradeCaption(
+        const GradedLine(
+          originalQuestion: '3×1/2',
+          studentAnswer: '3/2',
+          correctAnswer: '3/2',
+          isCorrect: true,
+          note: '',
+        ),
+      ),
+      '3×1/2 = 3/2',
+    );
+    expect(
+      photoGradeCaption(
+        const GradedLine(
+          originalQuestion: '3*1/2',
+          studentAnswer: '3/2',
+          correctAnswer: '3/2',
+          isCorrect: true,
+          note: '',
+        ),
+      ),
+      '3×1/2 = 3/2',
+    );
+    expect(restorePhotoMathText(r'3\times\frac{1}{2}'), '3×1/2');
+    expect(restorePhotoMathText(r'\frac{1}{2}'), '1/2');
+    expect(restorePhotoMathText('7x8'), '7x8');
+    expect(restorePhotoMathText('14÷2'), '14÷2');
+  });
+
   test('a graded page draws a mark beside the problem box', () {
     final page = img.Image(width: 200, height: 120);
     img.fill(page, color: img.ColorRgb8(255, 255, 255));
@@ -3890,6 +4000,140 @@ void main() {
     }
     expect(ink, greaterThan(20));
     expect(marked, isNot(jpeg));
+    var rightInk = 0;
+    for (var y = 0; y < decoded.height; y++) {
+      for (var x = (decoded.width * 0.45).round(); x < decoded.width; x++) {
+        final pixel = decoded.getPixel(x, y);
+        if (pixel.r < 250 || pixel.g < 250 || pixel.b < 250) rightInk++;
+      }
+    }
+    expect(rightInk, greaterThan(20));
+  });
+
+  test('a right-column mark stays on the right edge of the photo', () {
+    final page = img.Image(width: 200, height: 120);
+    img.fill(page, color: img.ColorRgb8(255, 255, 255));
+    final jpeg = Uint8List.fromList(img.encodeJpg(page, quality: 90));
+    final marked = markGradedPage(
+      MarkedPage(jpeg, const [
+        GradedLine(
+          originalQuestion: '6x15',
+          studentAnswer: '60',
+          correctAnswer: '90',
+          isCorrect: false,
+          note: '',
+          box: GradeBox(left: 0.57, top: 0.43, right: 0.95, bottom: 0.57),
+          answerBox: GradeBox(left: 0.82, top: 0.43, right: 0.95, bottom: 0.57),
+        ),
+      ]),
+    );
+    final decoded = img.decodeImage(marked)!;
+    var leftInk = 0;
+    var rightInk = 0;
+    for (var y = 0; y < decoded.height; y++) {
+      for (var x = 0; x < decoded.width; x++) {
+        final pixel = decoded.getPixel(x, y);
+        if (pixel.r >= 250 && pixel.g >= 250 && pixel.b >= 250) continue;
+        if (x < decoded.width * 0.5) {
+          leftInk++;
+        } else {
+          rightInk++;
+        }
+      }
+    }
+    expect(rightInk, greaterThan(leftInk));
+    expect(rightInk, greaterThan(20));
+  });
+
+  test('a two-column mark sits beside the handwritten answer', () {
+    final page = img.Image(width: 400, height: 200);
+    img.fill(page, color: img.ColorRgb8(255, 255, 255));
+    img.fillRect(
+      page,
+      x1: 78,
+      y1: 42,
+      x2: 108,
+      y2: 68,
+      color: img.ColorRgb8(20, 20, 20),
+    );
+    img.fillRect(
+      page,
+      x1: 278,
+      y1: 42,
+      x2: 308,
+      y2: 68,
+      color: img.ColorRgb8(20, 20, 20),
+    );
+    final jpeg = Uint8List.fromList(img.encodeJpg(page, quality: 90));
+    final marked = markGradedPage(
+      MarkedPage(jpeg, const [
+        GradedLine(
+          originalQuestion: '7x8',
+          studentAnswer: '48',
+          correctAnswer: '56',
+          isCorrect: false,
+          note: '',
+          box: GradeBox(left: 0.05, top: 0.16, right: 0.48, bottom: 0.40),
+          answerBox: GradeBox(left: 0.18, top: 0.16, right: 0.48, bottom: 0.40),
+        ),
+        GradedLine(
+          originalQuestion: '2x8',
+          studentAnswer: '16',
+          correctAnswer: '16',
+          isCorrect: true,
+          note: '',
+          box: GradeBox(left: 0.52, top: 0.16, right: 0.96, bottom: 0.40),
+          answerBox: GradeBox(left: 0.70, top: 0.16, right: 0.96, bottom: 0.40),
+        ),
+      ]),
+    );
+    final decoded = img.decodeImage(marked)!;
+    int markX({required bool red}) {
+      var sum = 0;
+      var count = 0;
+      for (var y = 0; y < decoded.height; y++) {
+        for (var x = 0; x < decoded.width; x++) {
+          final pixel = decoded.getPixel(x, y);
+          final hit = red
+              ? pixel.r > 150 && pixel.g < 90 && pixel.b < 90
+              : pixel.g > 110 && pixel.r < 80 && pixel.b < 110;
+          if (!hit) continue;
+          sum += x;
+          count++;
+        }
+      }
+      expect(count, greaterThan(8));
+      return (sum / count).round();
+    }
+
+    expect(markX(red: true), lessThan(160));
+    expect(markX(red: true), greaterThan(108));
+    expect(markX(red: false), lessThan(360));
+    expect(markX(red: false), greaterThan(308));
+  });
+
+  test('a graded page still draws marks when boxes are missing', () {
+    final page = img.Image(width: 200, height: 120);
+    img.fill(page, color: img.ColorRgb8(255, 255, 255));
+    final jpeg = Uint8List.fromList(img.encodeJpg(page, quality: 90));
+    final marked = markGradedPage(
+      MarkedPage(jpeg, const [
+        GradedLine(
+          originalQuestion: '7x8',
+          studentAnswer: '48',
+          correctAnswer: '56',
+          isCorrect: false,
+          note: '',
+        ),
+      ]),
+    );
+    final decoded = img.decodeImage(marked);
+    expect(decoded, isNotNull);
+    var ink = 0;
+    for (final pixel in decoded!) {
+      if (pixel.r < 250 || pixel.g < 250 || pixel.b < 250) ink++;
+    }
+    expect(ink, greaterThan(20));
   });
 
   test('a learning report compares this week with last week', () {

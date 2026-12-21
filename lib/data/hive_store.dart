@@ -686,6 +686,7 @@ Map<String, dynamic> _settingsToMap(DeviceSettings settings) => {
   'soundEnabled': settings.soundEnabled,
   'readAloudEnabled': settings.readAloudEnabled,
   'bookWrongs': settings.bookWrongs,
+  'photoCheckAgreed': settings.photoCheckAgreed,
   'pinFailCount': settings.pinFailCount,
   'pinLockedUntil': settings.pinLockedUntil?.toUtc().toIso8601String(),
   'createdAt': settings.createdAt.toUtc().toIso8601String(),
@@ -714,6 +715,7 @@ DeviceSettings _settingsFromMap(Map map) => DeviceSettings(
   soundEnabled: map['soundEnabled'] as bool? ?? true,
   readAloudEnabled: map['readAloudEnabled'] as bool? ?? false,
   bookWrongs: map['bookWrongs'] as bool? ?? true,
+  photoCheckAgreed: map['photoCheckAgreed'] as bool? ?? false,
   pinFailCount: map['pinFailCount'] as int? ?? 0,
   pinLockedUntil: map['pinLockedUntil'] == null
       ? null

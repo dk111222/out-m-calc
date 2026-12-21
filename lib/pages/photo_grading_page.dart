@@ -10,7 +10,6 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../app/gemini_grading_service.dart';
-import '../app/photo_album.dart';
 import '../app/providers.dart';
 import '../app/theme.dart';
 import '../domain/grade_marks.dart';
@@ -18,13 +17,11 @@ import '../domain/page_rectify.dart';
 import '../domain/training_record.dart';
 import '../l10n/copy.dart';
 import '../ui/kit.dart';
-import '../ui/membership.dart';
-import '../ui/platform_prompt.dart';
 
 const _correctInk = Color(0xFF2C6B48);
 const _wrongInk = Color(0xFFA56A64);
 
-/// Camera, page crop, Gemini grading, then save into practice and mistakes.
+/// Camera, page crop, Gemini grading, then file mistakes for this child.
 class PhotoGradingPage extends ConsumerStatefulWidget {
   const PhotoGradingPage({super.key, required this.learnerId, this.grader});
 
@@ -37,13 +34,13 @@ class PhotoGradingPage extends ConsumerStatefulWidget {
 
 class _PhotoGradingPageState extends ConsumerState<PhotoGradingPage> {
   final _picker = ImagePicker();
+  var _openedCamera = false;
   Uint8List? _photo;
   Size? _photoSize;
   List<GradedLine> _lines = const [];
   Uint8List? _gradedJpeg;
   var _busy = false;
   var _saved = false;
-  var _membershipAsked = false;
   int _elapsedMs = 0;
 
   /// Document corners as fractions of the photo, TL TR BR BL.
@@ -54,6 +51,16 @@ class _PhotoGradingPageState extends ConsumerState<PhotoGradingPage> {
     const Offset(0.08, 0.92),
   ];
 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _openedCamera) return;
+      _openedCamera = true;
+      _take();
+    });
+  }
+
   Future<void> _take() async {
     try {
       final shot = await _picker.pickImage(
@@ -62,7 +69,8 @@ class _PhotoGradingPageState extends ConsumerState<PhotoGradingPage> {
         maxWidth: 2000,
       );
       if (shot == null || !mounted) return;
-      final bytes = await shot.readAsBytes();
+      final raw = await shot.readAsBytes();
+      final bytes = await compute(uprightHomeworkPhoto, raw);
       final size = await _imageSize(bytes);
       if (!mounted) return;
       setState(() {
@@ -110,17 +118,31 @@ class _PhotoGradingPageState extends ConsumerState<PhotoGradingPage> {
         ]),
       );
       final lines = await (widget.grader ?? GeminiGradingService()).grade(jpeg);
+      if (kDebugMode) {
+        debugPrint(
+          'Photo grade lines=${lines.length} boxed=${lines.where((line) => line.box != null).length}',
+        );
+        for (final line in lines) {
+          debugPrint(
+            'Photo grade ${line.originalQuestion} ok=${line.isCorrect} box=${line.box?.left},${line.box?.top},${line.box?.right},${line.box?.bottom} answer=${line.answerBox?.left},${line.answerBox?.top},${line.answerBox?.right},${line.answerBox?.bottom}',
+          );
+        }
+      }
       final marked = lines.isEmpty
           ? jpeg
           : await compute(markGradedPage, MarkedPage(jpeg, lines));
       watch.stop();
+      try {
+        await _collectMistakes(lines, watch.elapsedMilliseconds);
+      } catch (error, stack) {
+        debugPrint('Photo mistakes were not filed: $error\n$stack');
+      }
       if (!mounted) return;
       setState(() {
         _gradedJpeg = marked;
         _lines = lines;
         _elapsedMs = watch.elapsedMilliseconds;
         _busy = false;
-        _saved = false;
       });
       if (lines.isEmpty) {
         await _tell(context, Copy.of(context).noProblemsOnPhoto);
@@ -129,14 +151,17 @@ class _PhotoGradingPageState extends ConsumerState<PhotoGradingPage> {
       if (!mounted) return;
       setState(() => _busy = false);
       await _tell(context, _shownGradeMessage(context, error.message));
-    } catch (_) {
+    } catch (error, stack) {
+      debugPrint('Photo grading failed: $error\n$stack');
       if (!mounted) return;
       setState(() => _busy = false);
-      await _tell(context, Copy.of(context).photoNeedsNetwork);
+      await _tell(context, Copy.of(context).photoGradeFailed);
     }
   }
 
   Future<bool> _agreeToSend() async {
+    final app = ref.read(appProvider);
+    if (app.settings.photoCheckAgreed) return true;
     final t = Copy.of(context);
     final cupertino =
         Theme.of(context).platform == TargetPlatform.iOS ||
@@ -173,11 +198,15 @@ class _PhotoGradingPageState extends ConsumerState<PhotoGradingPage> {
         ],
       ),
     );
-    return yes ?? false;
+    final agreed = yes ?? false;
+    if (agreed) {
+      await app.updateSettings(app.settings.copyWith(photoCheckAgreed: true));
+    }
+    return agreed;
   }
 
-  Future<void> _save() async {
-    final usable = _lines.where((line) => line.isCorrect != null).toList();
+  Future<void> _collectMistakes(List<GradedLine> lines, int elapsedMs) async {
+    final usable = lines.where((line) => line.isCorrect != null).toList();
     if (usable.isEmpty || _saved) return;
     final app = ref.read(appProvider);
     if (app.activeLearnerId != widget.learnerId) {
@@ -186,7 +215,7 @@ class _PhotoGradingPageState extends ConsumerState<PhotoGradingPage> {
     await app.keepTraining(
       learnerId: widget.learnerId,
       type: 'photo',
-      durationMs: _elapsedMs,
+      durationMs: elapsedMs,
       collectErrors: true,
       questions: [
         for (final line in usable)
@@ -198,63 +227,30 @@ class _PhotoGradingPageState extends ConsumerState<PhotoGradingPage> {
           ),
       ],
     );
-    var albumSaved = false;
-    final marked = _gradedJpeg;
-    if (marked != null) {
-      try {
-        await saveGradedPhoto(
-          marked,
-          name: 'sumlet-grade-${DateTime.now().millisecondsSinceEpoch}.jpg',
-        );
-        albumSaved = true;
-      } catch (_) {
-        albumSaved = false;
-      }
+    _saved = true;
+  }
+
+  Future<void> _finish() async {
+    if (_busy) return;
+    try {
+      await _collectMistakes(_lines, _elapsedMs);
+    } catch (error, stack) {
+      debugPrint('Photo mistakes were not filed: $error\n$stack');
     }
     if (!mounted) return;
-    setState(() => _saved = true);
-    final words = Copy.of(context);
-    showPlatformMessage(
-      context,
-      albumSaved ? words.photoSaved : words.photoAlbumFailed,
-    );
     context.go('/child');
   }
 
   @override
   Widget build(BuildContext context) {
     final t = Copy.of(context);
-    if (!ref.watch(appProvider).vipOpen) {
-      if (!_membershipAsked) {
-        _membershipAsked = true;
-        WidgetsBinding.instance.addPostFrameCallback((_) async {
-          if (!mounted) return;
-          await promptMembershipUpgrade(
-            this.context,
-            Copy.of(this.context).photoNeedsMembership,
-          );
-          if (!mounted) return;
-          this.context.go('/child');
-        });
-      }
-      return PageFrame(
-        title: t.photoGradeTitle,
-        leading: IconButton(
-          tooltip: t.back,
-          onPressed: () => context.go('/child'),
-          icon: const Icon(Icons.arrow_back),
-        ),
-        body: const SizedBox.shrink(),
-      );
-    }
     final photo = _gradedJpeg ?? _photo;
-    final usable = _lines.where((line) => line.isCorrect != null).length;
     return PageFrame(
       title: t.photoGradeTitle,
       scroll: false,
       leading: IconButton(
         tooltip: t.back,
-        onPressed: () => context.go('/child'),
+        onPressed: _busy ? null : _finish,
         icon: const Icon(Icons.arrow_back),
       ),
       bottom: Padding(
@@ -265,7 +261,9 @@ class _PhotoGradingPageState extends ConsumerState<PhotoGradingPage> {
                 children: [
                   Expanded(
                     child: AppButton(
-                      label: _lines.isEmpty ? t.gradeThisPage : t.retakePhoto,
+                      label: _lines.isEmpty
+                          ? t.gradeThisPage
+                          : t.continuePhotoGrade,
                       secondary: _lines.isNotEmpty,
                       busy: _busy,
                       onPressed: _busy
@@ -277,8 +275,8 @@ class _PhotoGradingPageState extends ConsumerState<PhotoGradingPage> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: AppButton(
-                        label: t.saveAndCollect,
-                        onPressed: usable == 0 || _saved ? null : _save,
+                        label: t.confirmPhotoGrade,
+                        onPressed: _busy ? null : _finish,
                       ),
                     ),
                   ],
@@ -479,79 +477,72 @@ class _ResultView extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Expanded(
-          child: ListView.separated(
-            itemCount: lines.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 8),
-            itemBuilder: (context, index) {
-              final line = lines[index];
-              final words = Copy.of(context);
-              final mark = line.isCorrect == null
-                  ? words.couldNotReadLine
-                  : line.isCorrect!
-                  ? words.lineCorrect
-                  : words.lineNotCorrect;
-              return DecoratedBox(
-                decoration: BoxDecoration(
-                  color: colors.surface,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: colors.border),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(AppSpace.rLg),
+              border: Border.all(color: colors.border),
+              boxShadow: colors.cardShadow,
+            ),
+            child: ListView.separated(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              itemCount: lines.length,
+              separatorBuilder: (_, _) =>
+                  Divider(height: 1, color: colors.border),
+              itemBuilder: (context, index) {
+                final line = lines[index];
+                final words = Copy.of(context);
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Row(
                     children: [
-                      Row(
-                        children: [
-                          Icon(
-                            line.isCorrect == null
-                                ? Icons.help_outline
-                                : line.isCorrect!
-                                ? Icons.check_rounded
-                                : Icons.close_rounded,
-                            color: line.isCorrect == null
-                                ? colors.textMuted
-                                : line.isCorrect!
-                                ? _correctInk
-                                : _wrongInk,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              line.originalQuestion,
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: MathText(
+                              text: photoGradeCaption(line),
                               style: Theme.of(context).textTheme.titleSmall,
                             ),
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        words.lineAnswer(
-                          line.studentAnswer.isEmpty ? '—' : line.studentAnswer,
                         ),
                       ),
-                      Text(
-                        words.lineRight(
-                          line.correctAnswer.isEmpty ? '—' : line.correctAnswer,
-                        ),
+                      Icon(
+                        line.isCorrect == null
+                            ? Icons.help_outline
+                            : line.isCorrect!
+                            ? Icons.check_rounded
+                            : Icons.close_rounded,
+                        color: line.isCorrect == null
+                            ? colors.textMuted
+                            : line.isCorrect!
+                            ? _correctInk
+                            : _wrongInk,
                       ),
-                      Text(
-                        mark,
-                        style: TextStyle(color: colors.textMuted, height: 1.4),
-                      ),
-                      if (line.note.isNotEmpty)
-                        Text(
-                          line.note,
-                          style: TextStyle(
-                            color: colors.textMuted,
-                            height: 1.4,
+                      if (line.isCorrect == false) ...[
+                        const SizedBox(width: 8),
+                        MathText(
+                          text: words.lineRight(
+                            line.correctAnswer.isEmpty
+                                ? '—'
+                                : restorePhotoMathText(line.correctAnswer),
                           ),
+                          style: Theme.of(context).textTheme.titleSmall,
                         ),
+                      ] else if (line.isCorrect == null) ...[
+                        const SizedBox(width: 8),
+                        Text(
+                          words.couldNotReadLine,
+                          style: TextStyle(color: colors.textMuted),
+                        ),
+                      ],
                     ],
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ],

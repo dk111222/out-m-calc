@@ -515,27 +515,23 @@ class Copy {
     'Wrong-problem practice needs a Google Play subscription. Daily practice stays free.',
   );
   String get subscribe => pick('会员升级', 'Upgrade membership');
-  String get photoNeedsMembership => pick(
-    '拍照批改需要会员。升级会员后即可使用。',
-    'Photo grading needs a membership. Upgrade to use it.',
-  );
   String get handwritingNeedsMembership => pick(
     '手写输入需要会员。升级会员后即可使用。',
     'Handwriting needs a membership. Upgrade to use it.',
   );
-  String get subscribeNeedAccount => pick('请先登录账号', 'Sign in to an account first.');
+  String get subscribeNeedAccount =>
+      pick('请先登录账号', 'Sign in to an account first.');
   String get subscriptionTitle => pick('会员升级', 'Upgrade membership');
-  String get subscriptionBody => pick(
-    '升级会员后，可解锁拍照批改、手写输入等功能。',
-    'Upgrade to unlock photo grading, handwriting, and more.',
-  );
+  String get subscriptionBody =>
+      pick('升级会员后，可解锁手写输入等功能。', 'Upgrade to unlock handwriting and more.');
   String get subscriptionPayNote => pick(
     '付款由 Google Play 完成，Sumlet 不保存银行卡。',
     'Payment is handled by Google Play. Sumlet does not store a card.',
   );
   String get subscriptionOn => pick('订阅有效', 'Subscription active');
   String get subscriptionRestore => pick('恢复购买', 'Restore purchases');
-  String get subscriptionManage => pick('在 Google Play 中管理', 'Manage in Google Play');
+  String get subscriptionManage =>
+      pick('在 Google Play 中管理', 'Manage in Google Play');
   String get subscriptionPay => pick('订阅会员', 'Subscribe');
   String get subscriptionRegionBlocked =>
       pick('该地址无法订阅', 'Not available in this region');
@@ -547,17 +543,16 @@ class Copy {
     '这台手机现在连不上 Google Play 结算。',
     'This phone cannot reach Google Play billing right now.',
   );
-  String get subscriptionCanceled => pick('购买已取消。', 'The purchase was canceled.');
+  String get subscriptionCanceled =>
+      pick('购买已取消。', 'The purchase was canceled.');
   String get subscriptionPending => pick(
     '付款还在处理。完成后错题练习会打开。',
     'The payment is still processing. Wrong-problem practice opens when it finishes.',
   );
   String get subscriptionFailed =>
       pick('购买没有完成。请再试一次。', 'The purchase did not finish. Try again.');
-  String get subscriptionParent => pick(
-    '请家长输入密码后再订阅。',
-    'A parent enters the code before subscribing.',
-  );
+  String get subscriptionParent =>
+      pick('请家长输入密码后再订阅。', 'A parent enters the code before subscribing.');
   String get planAnnual => pick('年套餐', 'Yearly');
   String get planMonthly => pick('月套餐', 'Monthly');
   String subscriptionRenews(String price, String period) => pick(
@@ -603,6 +598,7 @@ class Copy {
         return iso;
     }
   }
+
   String get setPin => pick('设置一个四位密码。', 'Set a four-digit code.');
   String get enterCurrentPin =>
       pick('输入现在的家长密码。', 'Enter the current parent code.');
@@ -636,7 +632,8 @@ class Copy {
     'Grading sends this homework photo to Google Gemini so the problems and answers can be read. The photo can include a child\'s writing. Sumlet does not keep the photo on a Sumlet server.',
   );
   String get sendToGoogle => pick('发送', 'Send');
-  String get saveAndCollect => pick('保存并收录错题', 'Save & Collect Errors');
+  String get continuePhotoGrade => pick('继续批改', 'Grade another');
+  String get confirmPhotoGrade => pick('确定', 'Done');
   String get gradingPage => pick('正在批改这一页…', 'Grading this page…');
   String get dragCorners => pick(
     '把四角拖到纸的边上，再批改。',
@@ -653,14 +650,6 @@ class Copy {
   String get noProblemsOnPhoto => pick(
     '这页没有认出题目。换一张更清楚的照片。',
     'No problems were found on this page. Try a clearer photo.',
-  );
-  String get photoSaved => pick(
-    '批改照片已存入相册。错题在错题本里。',
-    'The graded photo is in the album. Missed problems are in the mistake book.',
-  );
-  String get photoAlbumFailed => pick(
-    '练习和错题已保存，照片没能写入相册。',
-    'The practice and missed problems were saved. The photo could not be added to the album.',
   );
   String get couldNotReadLine => pick('没看清', 'Could not read');
   String get lineCorrect => pick('正确', 'Correct');

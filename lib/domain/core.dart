@@ -1328,6 +1328,7 @@ class DeviceSettings {
     required this.soundEnabled,
     required this.readAloudEnabled,
     required this.bookWrongs,
+    required this.photoCheckAgreed,
     required this.pinFailCount,
     required this.pinLockedUntil,
     required this.createdAt,
@@ -1357,6 +1358,9 @@ class DeviceSettings {
   final bool soundEnabled;
   final bool readAloudEnabled;
   final bool bookWrongs;
+
+  /// True after the parent has agreed once to send a homework photo to Gemini.
+  final bool photoCheckAgreed;
   final int pinFailCount;
   final DateTime? pinLockedUntil;
   final DateTime createdAt;
@@ -1396,6 +1400,7 @@ class DeviceSettings {
       soundEnabled: true,
       readAloudEnabled: false,
       bookWrongs: true,
+      photoCheckAgreed: false,
       pinFailCount: 0,
       pinLockedUntil: null,
       createdAt: time,
@@ -1430,6 +1435,7 @@ class DeviceSettings {
     bool? soundEnabled,
     bool? readAloudEnabled,
     bool? bookWrongs,
+    bool? photoCheckAgreed,
     int? pinFailCount,
     DateTime? pinLockedUntil,
     bool clearLock = false,
@@ -1467,6 +1473,7 @@ class DeviceSettings {
       soundEnabled: soundEnabled ?? this.soundEnabled,
       readAloudEnabled: readAloudEnabled ?? this.readAloudEnabled,
       bookWrongs: bookWrongs ?? this.bookWrongs,
+      photoCheckAgreed: photoCheckAgreed ?? this.photoCheckAgreed,
       pinFailCount: pinFailCount ?? this.pinFailCount,
       pinLockedUntil: clearLock
           ? null
