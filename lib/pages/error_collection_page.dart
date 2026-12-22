@@ -15,6 +15,7 @@ import '../export/pdfs.dart';
 import '../l10n/copy.dart';
 import '../ui/avatars.dart';
 import '../ui/kit.dart';
+import '../ui/membership.dart';
 import '../ui/pinned_child_header.dart';
 
 const _correctFill = Color(0xFFE5F6EC);
@@ -201,23 +202,23 @@ class _ErrorCollectionPageState extends ConsumerState<ErrorCollectionPage> {
     final app = ref.read(appProvider);
     final t = Copy.of(context);
     if (!app.errorTrainingOpen) {
-      await showAdaptiveDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog.adaptive(
-          title: Text(t.wrongProblems),
-          content: Text(
-            app.settings.signedIn && app.playBilling
-                ? t.wrongPracticeSubscribe
-                : t.wrongPracticeSignIn,
+      if (app.settings.signedIn && app.playBilling) {
+        await promptMembershipUpgrade(context, t.redoNeedsMembership);
+      } else {
+        await showAdaptiveDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog.adaptive(
+            title: Text(t.wrongProblems),
+            content: Text(t.wrongPracticeSignIn),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(t.close),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(t.close),
-            ),
-          ],
-        ),
-      );
+        );
+      }
       return;
     }
     final id = _childId;

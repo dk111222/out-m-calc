@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../app/theme.dart';
 import '../l10n/copy.dart';
+import 'membership.dart';
 
 /// Opens photo grading for the current learner, including a local guest.
 class HomeChildPhotoGradeButton extends StatelessWidget {
@@ -16,6 +17,13 @@ class HomeChildPhotoGradeButton extends StatelessWidget {
   final bool compact;
 
   void _open(BuildContext context) {
+    if (!membershipOpen(context)) {
+      promptMembershipUpgrade(
+        context,
+        Copy.of(context).photoGradeNeedsMembership,
+      );
+      return;
+    }
     context.push('/photo-grade/$learnerId');
   }
 

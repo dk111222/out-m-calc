@@ -510,15 +510,15 @@ class Copy {
     '错题练习需要家长先登录。',
     'Wrong-problem practice needs a parent to sign in first.',
   );
-  String get wrongPracticeSubscribe => pick(
-    '错题练习需要 Google Play 订阅。日常练习仍然免费。',
-    'Wrong-problem practice needs a Google Play subscription. Daily practice stays free.',
-  );
+  String get wrongPracticeSubscribe => redoNeedsMembership;
   String get subscribe => pick('会员升级', 'Upgrade membership');
-  String get handwritingNeedsMembership => pick(
-    '手写输入需要会员。升级会员后即可使用。',
-    'Handwriting needs a membership. Upgrade to use it.',
-  );
+  String needVipToUse(String feature) =>
+      pick('请先升级到VIP会员使用$feature。', 'Upgrade to VIP to use $feature.');
+  String get handwritingNeedsMembership =>
+      needVipToUse(pick('手写输入', 'handwriting'));
+  String get photoGradeNeedsMembership =>
+      needVipToUse(pick('拍照批改', 'photo grading'));
+  String get redoNeedsMembership => needVipToUse(pick('错题重做', 'mistake redo'));
   String get subscribeNeedAccount =>
       pick('请先登录账号', 'Sign in to an account first.');
   String get subscriptionTitle => pick('会员升级', 'Upgrade membership');
@@ -553,6 +553,9 @@ class Copy {
       pick('购买没有完成。请再试一次。', 'The purchase did not finish. Try again.');
   String get subscriptionParent =>
       pick('请家长输入密码后再订阅。', 'A parent enters the code before subscribing.');
+  String get subscriptionSetPin =>
+      pick('请先设置四位密码。', 'Set a four-digit code first.');
+  String get subscriptionCheckPin => pick('请输入家长密码。', 'Enter the parent code.');
   String get planAnnual => pick('年套餐', 'Yearly');
   String get planMonthly => pick('月套餐', 'Monthly');
   String subscriptionRenews(String price, String period) => pick(

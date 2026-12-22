@@ -1178,7 +1178,7 @@ void main() {
     );
     await tester.tap(find.bySemanticsLabel('切换到手写输入'));
     await tester.pumpAndSettle();
-    expect(find.text('手写输入需要会员。升级会员后即可使用。'), findsOneWidget);
+    expect(find.text('请先升级到VIP会员使用手写输入。'), findsOneWidget);
     expect(find.text('会员升级'), findsOneWidget);
     expect(find.byType(HandwritingPad), findsNothing);
     expect(find.byType(Keypad), findsOneWidget);
@@ -1236,7 +1236,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('切换到手写输入'));
     await tester.pump();
     expect(find.byType(HandwritingPad), findsOneWidget);
-    expect(find.text('手写输入需要会员。升级会员后即可使用。'), findsNothing);
+    expect(find.text('请先升级到VIP会员使用手写输入。'), findsNothing);
     semantics.dispose();
   });
 
@@ -1711,6 +1711,7 @@ void main() {
       await app.boot();
       expect(await app.signInAsGuest(), isNull);
       expect(await app.createLearner(name: '小米', grade: '1'), isNull);
+      app.settings = app.settings.copyWith(subscriptionActive: true);
       return app;
     });
     final router = GoRouter(
@@ -1773,7 +1774,7 @@ void main() {
     expect(check.right - records.left, greaterThan(240));
     await tester.tap(find.text('批改'));
     await tester.pumpAndSettle();
-    expect(find.text('拍照批改需要会员。升级会员后即可使用。'), findsNothing);
+    expect(find.text('请先升级到VIP会员使用拍照批改。'), findsNothing);
     expect(find.text('photo ${app!.learners.single.id}'), findsOneWidget);
     router.pop();
     await tester.pumpAndSettle();

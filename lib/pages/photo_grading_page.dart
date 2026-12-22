@@ -17,6 +17,7 @@ import '../domain/page_rectify.dart';
 import '../domain/training_record.dart';
 import '../l10n/copy.dart';
 import '../ui/kit.dart';
+import '../ui/membership.dart';
 
 const _correctInk = Color(0xFF2C6B48);
 const _wrongInk = Color(0xFFA56A64);
@@ -54,10 +55,18 @@ class _PhotoGradingPageState extends ConsumerState<PhotoGradingPage> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || _openedCamera) return;
+      if (!membershipOpen(context)) {
+        await promptMembershipUpgrade(
+          context,
+          Copy.of(context).photoGradeNeedsMembership,
+        );
+        if (mounted && context.canPop()) context.pop();
+        return;
+      }
       _openedCamera = true;
-      _take();
+      await _take();
     });
   }
 
