@@ -537,11 +537,11 @@ class ChildHomePage extends ConsumerWidget {
                   ),
                   const SizedBox(height: AppSpace.s16),
                   _TrainingCard(
-                    fill: const Color(0xFFE7F3EA),
+                    fill: colors.mint,
                     children: [
                       _SectionLabel(
                         title: t.facts,
-                        color: const Color(0xFFE7F3EA),
+                        color: colors.mint,
                         icon: Icons.calculate_outlined,
                       ),
                       for (final drill in drills)

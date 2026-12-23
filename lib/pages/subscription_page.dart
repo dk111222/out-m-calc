@@ -44,9 +44,11 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
         if (mounted && _buying != null) setState(() => _buying = null);
       });
     }
+    final guest = app.settings.accountProvider == 'guest';
     return PageFrame(
       title: t.subscriptionTitle,
       showTitle: true,
+      scroll: false,
       leading: IconButton(
         tooltip: t.back,
         onPressed: () {
@@ -58,7 +60,22 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
         },
         icon: const Icon(Icons.arrow_back),
       ),
-      body: app.settings.accountProvider == 'guest'
+      bottom: guest
+          ? null
+          : Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.s16,
+                AppSpace.s8,
+                AppSpace.s16,
+                AppSpace.s24,
+              ),
+              child: Text(
+                t.subscriptionPayNote,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+      body: guest
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -70,11 +87,13 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
                 ),
               ],
             )
-          : _Plans(
-              billing: billing,
-              active: app.settings.subscriptionActive,
-              buying: _buying,
-              onBuy: _buy,
+          : Center(
+              child: _Plans(
+                billing: billing,
+                active: app.settings.subscriptionActive,
+                buying: _buying,
+                onBuy: _buy,
+              ),
             ),
     );
   }
@@ -162,6 +181,7 @@ class _PlansState extends State<_Plans> {
     }
 
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (widget.active) ...[
@@ -213,11 +233,6 @@ class _PlansState extends State<_Plans> {
           const SizedBox(height: AppSpace.s16),
           hint(notice),
         ],
-        const SizedBox(height: AppSpace.s16),
-        hint(
-          t.subscriptionPayNote,
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
       ],
     );
   }

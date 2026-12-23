@@ -512,6 +512,7 @@ class Copy {
   );
   String get wrongPracticeSubscribe => redoNeedsMembership;
   String get subscribe => pick('会员升级', 'Upgrade membership');
+  String get vipBadge => 'VIP';
   String needVipToUse(String feature) =>
       pick('请先升级到VIP会员使用$feature。', 'Upgrade to VIP to use $feature.');
   String get handwritingNeedsMembership =>

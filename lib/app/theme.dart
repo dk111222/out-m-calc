@@ -42,6 +42,7 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.peach,
     required this.sky,
     required this.butter,
+    required this.mint,
     required this.danger,
     required this.success,
     required this.warning,
@@ -65,6 +66,7 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color peach;
   final Color sky;
   final Color butter;
+  final Color mint;
   final Color danger;
   final Color success;
   final Color warning;
@@ -105,6 +107,7 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? peach,
     Color? sky,
     Color? butter,
+    Color? mint,
     Color? danger,
     Color? success,
     Color? warning,
@@ -128,6 +131,7 @@ class AppColors extends ThemeExtension<AppColors> {
       peach: peach ?? this.peach,
       sky: sky ?? this.sky,
       butter: butter ?? this.butter,
+      mint: mint ?? this.mint,
       danger: danger ?? this.danger,
       success: success ?? this.success,
       warning: warning ?? this.warning,
@@ -156,6 +160,7 @@ class AppColors extends ThemeExtension<AppColors> {
       peach: Color.lerp(peach, other.peach, t)!,
       sky: Color.lerp(sky, other.sky, t)!,
       butter: Color.lerp(butter, other.butter, t)!,
+      mint: Color.lerp(mint, other.mint, t)!,
       danger: Color.lerp(danger, other.danger, t)!,
       success: Color.lerp(success, other.success, t)!,
       warning: Color.lerp(warning, other.warning, t)!,
@@ -186,6 +191,7 @@ ThemeData buildTheme(Brightness brightness) {
           peach: Color(0xFF4A3428),
           sky: Color(0xFF24343C),
           butter: Color(0xFF3E3420),
+          mint: Color(0xFF24362C),
           danger: Color(0xFFE7B2AC),
           success: Color(0xFFA9D4BB),
           warning: Color(0xFFE4C48A),
@@ -209,6 +215,7 @@ ThemeData buildTheme(Brightness brightness) {
           peach: const Color(0xFFFFE6D2),
           sky: const Color(0xFFE5F5FB),
           butter: const Color(0xFFFFF4CC),
+          mint: const Color(0xFFE7F3EA),
           danger: const Color(0xFFD98980),
           success: const Color(0xFF3E9B78),
           warning: const Color(0xFFE0A15A),

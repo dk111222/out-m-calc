@@ -365,7 +365,9 @@ class SettingList extends ConsumerWidget {
       _SettingRow(
         icon: Icons.person_outline,
         label: signedIn ? null : t.notSignedInTitle,
-        title: signedIn ? _AccountTitle(name: _accountName(settings, t)) : null,
+        title: signedIn
+            ? _AccountTitle(name: _accountName(settings, t), vip: app.vipOpen)
+            : null,
         onTap: () => context.go(signedIn ? '/account' : '/sign-in'),
       ),
       if (app.playBilling)
@@ -429,9 +431,10 @@ class SettingList extends ConsumerWidget {
 }
 
 class _AccountTitle extends StatelessWidget {
-  const _AccountTitle({required this.name});
+  const _AccountTitle({required this.name, required this.vip});
 
   final String name;
+  final bool vip;
 
   @override
   Widget build(BuildContext context) {
@@ -461,7 +464,39 @@ class _AccountTitle extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
           ),
         ),
+        if (vip) ...[const SizedBox(width: AppSpace.s8), const _VipBadge()],
       ],
+    );
+  }
+}
+
+class _VipBadge extends StatelessWidget {
+  const _VipBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Copy.of(context);
+    final colors = AppColors.of(context);
+    return Semantics(
+      label: t.vipBadge,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.butter,
+          borderRadius: BorderRadius.circular(AppSpace.rPill),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          child: Text(
+            t.vipBadge,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              fontSize: 11,
+              height: 1.2,
+              fontWeight: FontWeight.w700,
+              color: colors.text,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

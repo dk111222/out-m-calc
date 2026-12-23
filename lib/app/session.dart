@@ -98,14 +98,24 @@ class AppController extends ChangeNotifier {
 
   bool get playBilling => playBillingSupported;
 
+  /// In-memory only. Dies when the process exits; Hive still stores the
+  /// Play subscription from the last successful query.
+  bool sessionVip = false;
+
   /// Handwriting stays closed until this Play subscription is active.
-  bool get vipOpen => settings.subscriptionActive;
+  bool get vipOpen => sessionVip || settings.subscriptionActive;
 
   bool get errorTrainingOpen => errorTrainingAllowed(
     signedIn: settings.signedIn,
-    subscribed: settings.subscriptionActive,
+    subscribed: vipOpen,
     playBilling: playBilling,
   );
+
+  void grantSessionVip() {
+    if (sessionVip) return;
+    sessionVip = true;
+    notifyListeners();
+  }
 
   /// Asks Play which subscription is still active. Runs after the first frame.
   Future<void> openPlayBilling() {

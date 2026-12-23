@@ -45,8 +45,9 @@ class PageFrame extends StatelessWidget {
     final content = width >= AppSpace.wide
         ? Align(
             alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: AppSpace.column),
+            child: SizedBox(
+              width: math.min(AppSpace.column, width),
+              height: scroll ? null : double.infinity,
               child: padded,
             ),
           )

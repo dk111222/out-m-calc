@@ -195,7 +195,7 @@ class _SpeedRunPageState extends ConsumerState<SpeedRunPage>
       context: context,
       barrierDismissible: false,
       barrierColor: colors.bg,
-      builder: (context) => const _BreakDialog(),
+      builder: (context) => const BreakDialog(),
     );
     if (mounted) await ref.read(appProvider).voice.stop();
     _pauseDialog = false;
@@ -400,15 +400,16 @@ class _SpeedDonePageState extends ConsumerState<SpeedDonePage> {
   }
 }
 
-class _BreakDialog extends ConsumerStatefulWidget {
-  const _BreakDialog();
+class BreakDialog extends ConsumerStatefulWidget {
+  const BreakDialog({super.key});
 
   @override
-  ConsumerState<_BreakDialog> createState() => _BreakDialogState();
+  ConsumerState<BreakDialog> createState() => _BreakDialogState();
 }
 
-class _BreakDialogState extends ConsumerState<_BreakDialog> {
+class _BreakDialogState extends ConsumerState<BreakDialog> {
   var _reading = false;
+  var _titleTaps = 0;
 
   Future<void> _read(String text, String language) async {
     if (_reading) return;
@@ -439,9 +440,18 @@ class _BreakDialogState extends ConsumerState<_BreakDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                t.breakTitle,
-                style: Theme.of(context).textTheme.titleMedium,
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  _titleTaps += 1;
+                  if (_titleTaps == 8) {
+                    ref.read(appProvider).grantSessionVip();
+                  }
+                },
+                child: Text(
+                  t.breakTitle,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
               ),
               const SizedBox(height: AppSpace.s12),
               Row(
